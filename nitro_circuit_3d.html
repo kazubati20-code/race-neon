@@ -1,0 +1,2567 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NITRO CIRCUIT 3D</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;900&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #050811;
+            color: #f8fafc;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            margin: 0;
+        }
+        .font-racing {
+            font-family: 'Orbitron', 'Noto Sans JP', sans-serif;
+        }
+        #gameContainer {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+        }
+        .glass-panel {
+            background: rgba(10, 15, 28, 0.80);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(56, 189, 248, 0.28);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+        }
+        .neon-cyan {
+            text-shadow: 0 0 12px rgba(56, 189, 248, 0.85), 0 0 28px rgba(56, 189, 248, 0.45);
+        }
+        .neon-amber {
+            text-shadow: 0 0 12px rgba(251, 191, 36, 0.85);
+        }
+        .touch-ctrl {
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(8px);
+            border: 2px solid rgba(56, 189, 248, 0.45);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+            transition: transform 0.08s ease, background-color 0.08s ease;
+        }
+        .touch-ctrl:active, .touch-ctrl.pressed {
+            transform: scale(0.92);
+            background: rgba(56, 189, 248, 0.35);
+            border-color: #38bdf8;
+        }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); border-radius: 999px; }
+        ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 999px; }
+        /* 凍結時の画面オーバーレイ */
+        #freezeOverlay {
+            background: radial-gradient(circle at center, rgba(186, 230, 253, 0.08) 38%, rgba(56, 189, 248, 0.48) 82%, rgba(224, 242, 254, 0.78) 100%);
+            box-shadow: inset 0 0 90px rgba(125, 211, 252, 0.9), inset 0 0 28px rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(2.5px);
+            transition: opacity 0.25s ease;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen overflow-hidden">
+
+    <!-- 3Dキャンバスコンテナ -->
+    <div id="gameContainer"></div>
+
+    <!-- 凍結時の画面氷結オーバーレイ -->
+    <div id="freezeOverlay" class="fixed inset-0 z-10 pointer-events-none opacity-0 flex items-center justify-center">
+        <div class="font-racing text-3xl sm:text-5xl font-black tracking-widest text-sky-100 drop-shadow-[0_0_20px_rgba(56,189,248,0.95)] animate-pulse">
+            ❄️ FROZEN ❄️
+        </div>
+    </div>
+
+    <!-- 右上コントロールバー（タイトル画面のみ表示） -->
+    <div id="topRightControls" class="fixed top-3 right-3 z-50 flex items-center gap-2">
+        <button id="roomModalOpenBtn" class="glass-panel hover:bg-slate-800/90 text-emerald-300 border-emerald-400/40 px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+            <span>👥 友達と対戦</span>
+        </button>
+        <button id="soundBtn" class="glass-panel hover:bg-slate-800/90 text-sky-300 px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+            <span id="soundIcon">🔊</span>
+            <span id="soundLabel" class="hidden sm:inline">SOUND ON</span>
+        </button>
+    </div>
+
+    <!-- メインタイトル＆ガレージ画面 -->
+    <div id="titleScreen" class="fixed inset-0 z-30 flex flex-col justify-between p-3 sm:p-5 pointer-events-none overflow-y-auto">
+        <!-- ヘッダー -->
+        <div class="flex flex-col items-start pointer-events-auto max-w-2xl">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-300 text-xs font-racing tracking-widest mb-1">
+                <span>3D ARCADE RACER</span>
+                <span class="text-amber-400">● 4P / 8P MODE</span>
+            </div>
+            <h1 class="font-racing text-3xl sm:text-5xl font-black italic tracking-wider text-white neon-cyan">
+                NITRO CIRCUIT <span class="text-sky-400">3D</span>
+            </h1>
+            <p class="text-slate-300 text-xs sm:text-sm mt-1">
+                9車種・6コース（分岐ルート搭載）・7種スキル（飛翔 / トリプルスラスト / 凍結 / サンダー / デストロイ / スター / ハードボイルド）・ソロAI対戦＆友達対戦（P2P自動車両割り当て）対応
+            </p>
+        </div>
+
+        <!-- 下部ガレージ＆コース選択パネル -->
+        <div class="w-full max-w-6xl mx-auto flex flex-col gap-3 pointer-events-auto mt-4">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <!-- 車種選択 -->
+                <div class="lg:col-span-5 glass-panel rounded-2xl p-3 sm:p-4 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="font-racing text-xs sm:text-sm font-bold text-sky-400 tracking-wider">01. SELECT MACHINE</span>
+                            <span id="selectedCarTitle" class="font-racing text-xs sm:text-sm font-black text-white">TDKRGT3</span>
+                        </div>
+                        <div id="carCards" class="grid grid-cols-3 gap-1.5 mb-2.5 max-h-36 overflow-y-auto pr-1"></div>
+                    </div>
+                    <!-- マシンステータス＆説明文 -->
+                    <div class="bg-slate-950/70 p-2.5 rounded-xl border border-slate-800 flex flex-col gap-2">
+                        <div class="grid grid-cols-3 gap-2 text-xs">
+                            <div>
+                                <div class="flex items-center justify-between text-slate-400 text-[10px]">
+                                    <span>最高速 (SPEED)</span>
+                                    <span id="statSpeedVal" class="font-racing text-sky-400 font-bold">74</span>
+                                </div>
+                                <div class="w-full bg-slate-800 h-1.5 rounded-full mt-1 overflow-hidden">
+                                    <div id="statSpeedBar" class="bg-sky-400 h-full rounded-full transition-all" style="width: 75%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex items-center justify-between text-slate-400 text-[10px]">
+                                    <span>加速 (ACCEL)</span>
+                                    <span id="statAccelVal" class="font-racing text-emerald-400 font-bold">72</span>
+                                </div>
+                                <div class="w-full bg-slate-800 h-1.5 rounded-full mt-1 overflow-hidden">
+                                    <div id="statAccelBar" class="bg-emerald-400 h-full rounded-full transition-all" style="width: 75%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex items-center justify-between text-slate-400 text-[10px]">
+                                    <span>操作性 (HANDLE)</span>
+                                    <span id="statHandleVal" class="font-racing text-amber-400 font-bold">82</span>
+                                </div>
+                                <div class="w-full bg-slate-800 h-1.5 rounded-full mt-1 overflow-hidden">
+                                    <div id="statHandleBar" class="bg-amber-400 h-full rounded-full transition-all" style="width: 75%"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <p id="selectedCarDesc" class="text-[11px] text-slate-300 leading-snug border-t border-slate-800/80 pt-1.5">
+                            バランスに優れた王道GT3マシン。扱いやすく初心者にもおすすめ。
+                        </p>
+                    </div>
+                </div>
+
+                <!-- コース選択 -->
+                <div class="lg:col-span-4 glass-panel rounded-2xl p-3 sm:p-4 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="font-racing text-xs sm:text-sm font-bold text-amber-400 tracking-wider">02. SELECT CIRCUIT</span>
+                            <span id="selectedTrackTitle" class="font-bold text-xs sm:text-sm text-white">上海ナイト</span>
+                        </div>
+                        <div id="trackCards" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2 mb-3"></div>
+                    </div>
+                    <!-- 4人/8人モード切替 -->
+                    <div class="bg-slate-950/70 p-2 rounded-xl border border-slate-800">
+                        <div class="text-[10px] font-racing text-emerald-400 mb-1.5">04. RACE SIZE</div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button id="mode4pBtn" class="py-1.5 rounded-lg font-racing text-xs font-bold border transition cursor-pointer bg-emerald-500/25 border-emerald-400 text-emerald-200">
+                                4P MODE
+                            </button>
+                            <button id="mode8pBtn" class="py-1.5 rounded-lg font-racing text-xs font-bold border transition cursor-pointer bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500">
+                                8P MODE
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- スキル選択＆スタート -->
+                <div class="lg:col-span-3 glass-panel rounded-2xl p-3 sm:p-4 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="font-racing text-xs sm:text-sm font-bold text-purple-400 tracking-wider">03. SKILL [S]</span>
+                            <span id="selectedSkillCooldown" class="text-[11px] text-slate-300 font-racing">CT: 18s</span>
+                        </div>
+                        <div id="skillCards" class="grid grid-cols-2 lg:grid-cols-1 gap-1.5 mb-2 max-h-48 overflow-y-auto pr-1"></div>
+                    </div>
+                    <button id="startSoloBtn" class="w-full py-3 sm:py-3.5 rounded-xl font-racing font-black text-base sm:text-lg tracking-wider bg-gradient-to-r from-sky-500 via-blue-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white shadow-lg shadow-sky-500/30 transition transform active:scale-95 cursor-pointer">
+                        RACE START ▶
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- プライベートルーム（友達対戦）モーダル -->
+    <div id="roomModal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="glass-panel rounded-2xl max-w-md w-full p-5 sm:p-6 relative">
+            <button id="closeRoomModalBtn" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl font-bold cursor-pointer">✕</button>
+            <h2 class="font-racing text-xl font-black text-emerald-400 mb-1">PRIVATE ROOM</h2>
+            <p class="text-xs text-slate-300 mb-4">4桁のルームコードで友達とP2P同時レース対戦ができます。車両は重複しないように自動で割り当てられます。</p>
+
+            <!-- ルーム未参加時 -->
+            <div id="roomSetupView" class="flex flex-col gap-3">
+                <div>
+                    <label class="text-xs text-slate-400 block mb-1">プレイヤー名</label>
+                    <input id="playerNameInput" type="text" maxlength="10" value="RACER-1" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400">
+                </div>
+                <div class="flex items-center justify-between text-xs bg-slate-900/70 px-3 py-2 rounded-xl border border-slate-800">
+                    <span class="text-slate-300">ルーム最大人数</span>
+                    <div class="flex gap-2">
+                        <button id="roomSize4Btn" class="px-3 py-1 rounded-lg font-racing font-bold bg-emerald-600 text-white cursor-pointer">4人</button>
+                        <button id="roomSize8Btn" class="px-3 py-1 rounded-lg font-racing font-bold bg-slate-800 text-slate-400 cursor-pointer">8人</button>
+                    </div>
+                </div>
+                <button id="createRoomBtn" class="w-full py-2.5 rounded-xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer">
+                    ＋ 新しいプライベートルームを作成
+                </button>
+                <div class="flex items-center gap-2 my-1">
+                    <div class="h-px bg-slate-700 flex-1"></div>
+                    <span class="text-xs text-slate-400">またはコード入力で参加</span>
+                    <div class="h-px bg-slate-700 flex-1"></div>
+                </div>
+                <div class="flex gap-2">
+                    <input id="joinCodeInput" type="text" maxlength="4" placeholder="例: 4829" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-center font-racing text-lg tracking-widest uppercase text-white focus:outline-none focus:border-sky-400">
+                    <button id="joinRoomBtn" class="px-5 py-2 rounded-xl font-bold text-sm bg-sky-600 hover:bg-sky-500 text-white transition cursor-pointer">
+                        参加する
+                    </button>
+                </div>
+                <p id="roomErrorMsg" class="text-xs text-rose-400 hidden"></p>
+            </div>
+
+            <!-- ルーム待機ロビー -->
+            <div id="roomLobbyView" class="hidden flex-col gap-3">
+                <div class="bg-slate-900/90 border border-emerald-500/40 rounded-xl p-3 flex items-center justify-between">
+                    <div>
+                        <div class="text-[11px] text-slate-400">ルームコード（友達に共有）</div>
+                        <div id="displayRoomCode" class="font-racing text-3xl font-black text-emerald-400 tracking-widest mt-0.5">----</div>
+                    </div>
+                    <button id="copyRoomCodeBtn" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-sky-300 cursor-pointer">
+                        📋 コピー
+                    </button>
+                </div>
+                <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer bg-slate-900/60 px-3 py-2 rounded-xl border border-slate-800">
+                    <input id="fillAiCheckbox" type="checkbox" checked class="accent-emerald-500">
+                    <span>空きスロットをAIライバルで自動補充する</span>
+                </label>
+                <div>
+                    <div id="lobbyCountLabel" class="text-xs text-slate-400 mb-1.5">参加メンバー（最大4人）</div>
+                    <div id="lobbyMembersList" class="flex flex-col gap-1.5 max-h-40 overflow-y-auto pr-1"></div>
+                </div>
+                <div class="flex gap-2 mt-2">
+                    <button id="leaveRoomBtn" class="px-4 py-2.5 rounded-xl font-bold text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer">
+                        退出
+                    </button>
+                    <button id="startRoomRaceBtn" class="flex-1 py-2.5 rounded-xl font-racing font-black text-sm bg-gradient-to-r from-emerald-500 to-sky-500 text-white shadow-lg cursor-pointer">
+                        全員でレース開始 ▶
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- レース中HUD -->
+    <div id="raceHud" class="fixed inset-0 z-20 pointer-events-none hidden flex flex-col justify-between p-3 sm:p-5">
+        <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2 sm:gap-3">
+                <div class="glass-panel rounded-2xl px-3.5 py-2 text-center">
+                    <div class="text-[10px] text-slate-400 font-racing">POS</div>
+                    <div class="font-racing text-2xl sm:text-3xl font-black text-amber-400 leading-none">
+                        <span id="hudPos">1</span><span class="text-xs text-slate-300">/4</span>
+                    </div>
+                </div>
+                <div class="glass-panel rounded-2xl px-3.5 py-2">
+                    <div class="text-[10px] text-slate-400 font-racing">LAP</div>
+                    <div class="font-racing text-xl sm:text-2xl font-black text-white leading-none">
+                        <span id="hudLap">1</span><span class="text-xs text-slate-400">/3</span>
+                    </div>
+                </div>
+                <div class="glass-panel rounded-2xl px-3.5 py-2 hidden sm:block">
+                    <div class="text-[10px] text-slate-400 font-racing">TIME</div>
+                    <div id="hudTime" class="font-racing text-lg font-bold text-sky-300 leading-none">00:00.00</div>
+                </div>
+            </div>
+
+            <div id="raceBanner" class="hidden glass-panel px-4 py-1.5 rounded-full border-amber-400/60 text-amber-300 font-racing text-xs sm:text-sm font-bold tracking-wider animate-bounce">
+                SPLIT ROUTE AHEAD!
+            </div>
+
+            <div class="flex items-center gap-1.5 pointer-events-auto">
+                <button id="recoverBtn" class="glass-panel hover:bg-slate-800 text-amber-300 px-3 py-2 rounded-full text-xs font-bold cursor-pointer" title="コース中央へ復帰 [R]">
+                    ⟲ 復帰
+                </button>
+                <button id="quitRaceBtn" class="glass-panel hover:bg-rose-950 text-rose-300 px-3 py-2 rounded-full text-xs font-bold cursor-pointer">
+                    ✕ 終了
+                </button>
+            </div>
+        </div>
+
+        <div id="countdownOverlay" class="fixed inset-0 flex items-center justify-center pointer-events-none hidden">
+            <div id="countdownText" class="font-racing text-7xl sm:text-9xl font-black italic text-amber-400 neon-amber drop-shadow-2xl">
+                3
+            </div>
+        </div>
+
+        <div class="flex items-end justify-between gap-3">
+            <div class="flex flex-col gap-2">
+                <div class="glass-panel rounded-2xl p-1.5 w-28 h-28 sm:w-36 sm:h-36">
+                    <canvas id="minimapCanvas" width="144" height="144" class="w-full h-full"></canvas>
+                </div>
+                <div class="flex gap-2 pointer-events-auto sm:hidden">
+                    <button id="touchLeft" class="touch-ctrl w-14 h-14 rounded-2xl flex items-center justify-center text-xl font-black text-sky-300">◀</button>
+                    <button id="touchRight" class="touch-ctrl w-14 h-14 rounded-2xl flex items-center justify-center text-xl font-black text-sky-300">▶</button>
+                </div>
+            </div>
+
+            <div class="hidden md:flex items-center gap-3 glass-panel px-4 py-1.5 rounded-full text-[11px] text-slate-300">
+                <span><b class="text-sky-400">[↑/W]</b> アクセル</span>
+                <span><b class="text-sky-400">[←→/AD]</b> ハンドル</span>
+                <span><b class="text-amber-400">[SHIFT]</b> ドリフト</span>
+                <span><b class="text-emerald-400">[SPACE]</b> ニトロ</span>
+                <span><b class="text-purple-400">[S]</b> スキル</span>
+                <span><b class="text-slate-400">[R]</b> 復帰</span>
+            </div>
+
+            <div class="flex flex-col items-end gap-2 pointer-events-auto">
+                <div class="flex items-center gap-2">
+                    <button id="skillActionBtn" class="touch-ctrl px-4 py-3 rounded-2xl border-purple-400/60 flex flex-col items-center justify-center min-w-[96px] cursor-pointer">
+                        <span id="hudSkillIcon" class="text-lg">🪽</span>
+                        <span id="hudSkillName" class="font-racing text-[10px] font-bold text-purple-300">飛翔 [S]</span>
+                        <span id="hudSkillStatus" class="font-racing text-xs font-black text-emerald-400">READY</span>
+                    </button>
+
+                    <div class="glass-panel rounded-2xl px-4 py-2.5 min-w-[130px] sm:min-w-[160px]">
+                        <div class="flex items-baseline justify-end gap-1">
+                            <span id="hudSpeed" class="font-racing text-3xl sm:text-4xl font-black text-white">0</span>
+                            <span class="font-racing text-xs text-sky-400">KM/H</span>
+                        </div>
+                        <div class="mt-1.5">
+                            <div class="flex justify-between text-[9px] font-racing text-slate-400 mb-0.5">
+                                <span>NITRO [SPACE]</span>
+                                <span id="hudNitroPct">100%</span>
+                            </div>
+                            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                                <div id="hudNitroBar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-75" style="width: 100%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex gap-2 sm:hidden">
+                    <button id="touchNitro" class="touch-ctrl px-3.5 h-14 rounded-2xl font-racing text-xs font-black text-emerald-300 border-emerald-400/50">NITRO</button>
+                    <button id="touchBrake" class="touch-ctrl px-3.5 h-14 rounded-2xl font-racing text-xs font-black text-rose-300 border-rose-400/50">BRAKE</button>
+                    <button id="touchGas" class="touch-ctrl px-5 h-14 rounded-2xl font-racing text-xs font-black text-sky-300">GAS</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- リザルト画面 -->
+    <div id="resultScreen" class="fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="glass-panel rounded-3xl max-w-lg w-full p-6 text-center">
+            <div class="font-racing text-xs text-sky-400 tracking-widest mb-1">FINISH!</div>
+            <h2 id="resultRankText" class="font-racing text-4xl sm:text-5xl font-black italic text-amber-400 neon-amber mb-4">1ST PLACE</h2>
+            <div id="resultTable" class="flex flex-col gap-2 mb-6 text-left max-h-64 overflow-y-auto pr-1"></div>
+            <div class="flex gap-3">
+                <button id="resultRetryBtn" class="flex-1 py-3 rounded-xl font-racing font-bold text-sm bg-sky-600 hover:bg-sky-500 text-white transition cursor-pointer">
+                    もう一度走る
+                </button>
+                <button id="resultTitleBtn" class="flex-1 py-3 rounded-xl font-racing font-bold text-sm bg-slate-800 hover:bg-slate-700 text-slate-200 transition cursor-pointer">
+                    ガレージへ戻る
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // ==========================================
+    // 1. ゲームデータ定義（9車種・6コース・6スキル）
+    // ==========================================
+    const CARS_DATA = [
+        { id: 'tdkr', name: 'TDKRGT3', color: 0x06b6d4, accent: 0xfef08a, topSpeed: 117, accel: 71, handling: 1.86, grip: 0.95, speedStat: 74, accelStat: 72, handleStat: 82, desc: 'バランスに優れた王道GT3マシン。大型スワンネックウイングと安定したグリップで初心者にもおすすめ。' },
+        { id: 'mur', name: 'VENTE-MUR', color: 0xf97316, accent: 0x22d3ee, topSpeed: 120, accel: 72, handling: 1.80, grip: 0.94, speedStat: 78, accelStat: 74, handleStat: 76, desc: '鋭角ウェッジ型のスーパーカー。直線での伸びが鋭く、高速コーナーを滑らかに抜けるのが得意。' },
+        { id: 'aero', name: 'AERO-X', color: 0x10b981, accent: 0xf472b6, topSpeed: 112, accel: 66, handling: 1.76, grip: 0.93, speedStat: 65, accelStat: 64, handleStat: 70, desc: 'オープンホイール風の軽量マシン。空気抵抗を抑えたシャープなシルエットで軽快な走りが楽しめる。' },
+        { id: 'thunder', name: 'THUNDER-V8', color: 0xef4444, accent: 0xfacc15, topSpeed: 125, accel: 75, handling: 1.72, grip: 0.91, speedStat: 84, accelStat: 78, handleStat: 66, desc: 'ボンネットから突き出たブロワーが特徴のマッスルカー。豪快な加速力とドリフト走行が魅力。' },
+        { id: 'phantom', name: 'PHANTOM-Z', color: 0xa855f7, accent: 0x4ade80, topSpeed: 119, accel: 77, handling: 1.94, grip: 0.96, speedStat: 76, accelStat: 82, handleStat: 90, desc: 'コンパクト＆シャープなコーナリング特化マシン。テクニカルな分岐ルートや連続カーブで無類の強さを発揮。' },
+        { id: 'tbk', name: 'TBK-GURIDD', color: 0xec4899, accent: 0x38bdf8, topSpeed: 132, accel: 79, handling: 1.84, grip: 0.94, speedStat: 92, accelStat: 84, handleStat: 78, desc: 'ロングテール＆シャークフィンを備えたハイパーカー。圧倒的なトップスピードでライバルを置き去りにする。' },
+        { id: 'kmr', name: 'KMR', color: 0xf8fafc, accent: 0xef4444, topSpeed: 128, accel: 81, handling: 1.90, grip: 0.96, speedStat: 88, accelStat: 86, handleStat: 86, desc: 'パールホワイト×レッドラインの未来派GT。全性能が高次元でまとまったオールラウンダーの到達点。' },
+        { id: 'tnok', name: 'TN-OKConcepts', color: 0x2563eb, accent: 0x38bdf8, topSpeed: 126, accel: 83, handling: 1.92, grip: 0.96, speedStat: 85, accelStat: 90, handleStat: 89, desc: 'LEDライトバーとドーム型キャノピーを纏う次世代EVコンセプト。驚異的な立ち上がり加速を誇る。' },
+        { id: 'pidhhr', name: 'PIDHHR-BATTISUON', color: 0xf59e0b, accent: 0x10b981, topSpeed: 136, accel: 80, handling: 1.82, grip: 0.93, speedStat: 98, accelStat: 86, handleStat: 76, desc: 'トリプルジェットノズルと2段ウイングを搭載した究極のスピードモンスター。最高速は全車種中ナンバーワン。' }
+    ];
+
+    const TRACKS_DATA = [
+        {
+            id: 'shanghai', name: '上海ナイト', theme: 'city_neon',
+            skyTop: 0x05091a, fogColor: 0x09132e, groundColor: 0x0b1220,
+            roadColor: 0x1e293b, railNeonColor: 0x38bdf8, roadWidth: 22,
+            // Classic high-speed rectangular/oval hybrid with a long back straight
+            points: [
+                [0, 0], [0, -240], [100, -340], [320, -340], [420, -240],
+                [420, -20], [320, 80], [320, 220], [220, 320], [40, 320], [-20, 200]
+            ]
+        },
+        {
+            id: 'osaka', name: '大阪ベイエリア', theme: 'osaka_neon',
+            skyTop: 0x12071f, fogColor: 0x1e0b36, groundColor: 0x110c1d,
+            roadColor: 0x1f2433, railNeonColor: 0xf43f5e, roadWidth: 22,
+            // Technical S-curve bayfront figure (coastal snake / chicane loop)
+            points: [
+                [0, 0], [0, -160], [110, -260], [240, -190], [340, -290],
+                [460, -220], [440, -60], [310, 40], [380, 190], [250, 310], [90, 220], [-40, 130]
+            ]
+        },
+        {
+            id: 'tokyo', name: '東京メトロポリス', theme: 'city_tokyo',
+            skyTop: 0x04101c, fogColor: 0x0b2239, groundColor: 0x091522,
+            roadColor: 0x1b2636, railNeonColor: 0x22d3ee, roadWidth: 23,
+            // Hairpin & long straight L-shaped highway loop (Wangan style)
+            points: [
+                [0, 0], [0, -280], [60, -400], [180, -360], [160, -210],
+                [260, -140], [440, -140], [520, -40], [460, 110], [260, 130], [110, 180], [-20, 120]
+            ]
+        },
+        {
+            id: 'cairo', name: 'カイロ砂漠遺跡', theme: 'desert',
+            skyTop: 0xd97706, fogColor: 0xf59e0b, groundColor: 0xd97706,
+            roadColor: 0x332b24, railNeonColor: 0xfbbf24, roadWidth: 24,
+            // Large diamond / desert dune wide sweeping circuit
+            points: [
+                [0, 0], [140, -180], [280, -340], [420, -180], [560, 0],
+                [420, 180], [280, 340], [140, 180]
+            ]
+        },
+        {
+            id: 'himalaya', name: 'ヒマラヤ雪山', theme: 'snow',
+            skyTop: 0x1e3a5f, fogColor: 0x93c5fd, groundColor: 0xe2e8f0,
+            roadColor: 0x273449, railNeonColor: 0x38bdf8, roadWidth: 22,
+            // Mountain switchback / zigzag twin-lobe circuit with elevation [x, z, y]
+            points: [
+                [0, 0, 0], [-60, -170, 8], [80, -300, 22], [220, -200, 28], [320, -340, 18],
+                [460, -240, 6], [420, -60, 0], [260, -10, 14], [360, 140, 26], [240, 290, 18],
+                [60, 260, 6], [-30, 130, 0]
+            ]
+        },
+        {
+            id: 'canyon', name: 'レッドロック峡谷', theme: 'canyon',
+            skyTop: 0x7c2d12, fogColor: 0xc2410c, groundColor: 0x9a3412,
+            roadColor: 0x292524, railNeonColor: 0xfb923c, roadWidth: 23,
+            // Wide tri-oval canyon gorge loop
+            points: [
+                [0, 0], [0, -220], [120, -360], [320, -320], [440, -160],
+                [380, 40], [420, 210], [260, 340], [60, 290], [-50, 140]
+            ]
+        }
+    ];
+
+    const SKILLS_DATA = [
+        { id: 'flight', name: '飛翔', icon: '🪽', cooldown: 18.0, desc: '上空を滑空し壁を無視してショートカット（凍結無効）' },
+        { id: 'triple', name: 'トリプルスラスト', icon: '🚀', cooldown: 13.0, desc: '3回連続の大加速バーストを発動' },
+        { id: 'freeze', name: '凍結', icon: '❄️', cooldown: 12.0, desc: '周囲のライバル車を3秒間氷結減速' },
+        { id: 'thunder', name: 'サンダー', icon: '⚡', cooldown: 16.0, desc: '全ライバルに落雷（飛翔中にも命中）し感電減速' },
+        { id: 'destroy', name: 'デストロイ', icon: '💥', cooldown: 19.0, desc: '周囲の車を破壊し3秒間行動不能・その後復帰' },
+        { id: 'star', name: 'スター', icon: '⭐', cooldown: 20.0, desc: '5秒間無敵（全攻撃無効）＋最高速アップ' },
+        { id: 'hardboiled', name: 'ハードボイルド', icon: '🔥', cooldown: 25.0, desc: '10秒間突進しながら当たった相手をデストロイ状態にする' }
+    ];
+
+    // ==========================================
+    // 2. サウンドエンジン（Web Audio API）
+    // ==========================================
+    class SoundEngine {
+        constructor() {
+            this.enabled = true;
+            this.ctx = null;
+            this.engineOsc = null;
+            this.engineSubOsc = null;
+            this.engineGain = null;
+            this.engineFilter = null;
+            this.driftGain = null;
+            this.driftFilter = null;
+            this.loopsStarted = false;
+        }
+        init() {
+            if (!this.ctx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) this.ctx = new AudioCtx();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+            if (this.ctx && !this.loopsStarted) this.setupContinuousSounds();
+        }
+        setupContinuousSounds() {
+            if (!this.ctx || this.loopsStarted) return;
+            this.loopsStarted = true;
+
+            this.engineOsc = this.ctx.createOscillator();
+            this.engineSubOsc = this.ctx.createOscillator();
+            this.engineFilter = this.ctx.createBiquadFilter();
+            this.engineGain = this.ctx.createGain();
+            this.engineOsc.type = 'sawtooth';
+            this.engineSubOsc.type = 'triangle';
+            this.engineFilter.type = 'lowpass';
+            this.engineGain.gain.value = 0;
+
+            this.engineOsc.connect(this.engineFilter);
+            this.engineSubOsc.connect(this.engineFilter);
+            this.engineFilter.connect(this.engineGain);
+            this.engineGain.connect(this.ctx.destination);
+            this.engineOsc.start();
+            this.engineSubOsc.start();
+
+            const bufferSize = this.ctx.sampleRate * 2;
+            const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+            const output = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
+            const noiseSource = this.ctx.createBufferSource();
+            noiseSource.buffer = noiseBuffer;
+            noiseSource.loop = true;
+
+            this.driftFilter = this.ctx.createBiquadFilter();
+            this.driftFilter.type = 'bandpass';
+            this.driftFilter.Q.value = 6.5;
+            this.driftGain = this.ctx.createGain();
+            this.driftGain.gain.value = 0;
+            noiseSource.connect(this.driftFilter);
+            this.driftFilter.connect(this.driftGain);
+            this.driftGain.connect(this.ctx.destination);
+            noiseSource.start();
+        }
+        updateVehicleAudio(speedRatio, isNitro, isDrifting, isRacing) {
+            if (!this.ctx || !this.loopsStarted) return;
+            const now = this.ctx.currentTime;
+            if (!this.enabled || !isRacing) {
+                this.engineGain.gain.setTargetAtTime(0, now, 0.08);
+                this.driftGain.gain.setTargetAtTime(0, now, 0.06);
+                return;
+            }
+            const clampedRatio = Math.max(0, Math.min(1.4, speedRatio));
+            const baseFreq = 58 + clampedRatio * 135 + (isNitro ? 38 : 0);
+            this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.05);
+            this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.05);
+            this.engineFilter.frequency.setTargetAtTime(280 + clampedRatio * 900 + (isNitro ? 450 : 0), now, 0.06);
+            this.engineGain.gain.setTargetAtTime(0.055 + clampedRatio * 0.045, now, 0.06);
+
+            const driftVol = isDrifting ? Math.min(0.11, 0.03 + clampedRatio * 0.08) : 0;
+            this.driftFilter.frequency.setTargetAtTime(1250 + clampedRatio * 550, now, 0.05);
+            this.driftGain.gain.setTargetAtTime(driftVol, now, 0.05);
+        }
+        stopVehicleAudio() {
+            if (!this.ctx || !this.loopsStarted) return;
+            const now = this.ctx.currentTime;
+            this.engineGain.gain.setTargetAtTime(0, now, 0.05);
+            this.driftGain.gain.setTargetAtTime(0, now, 0.05);
+        }
+        playTone(freq, duration, type = 'sine', gainVal = 0.12, slideTo = null) {
+            if (!this.enabled) return;
+            this.init();
+            if (!this.ctx) return;
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+            gain.gain.setValueAtTime(gainVal, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + duration);
+        }
+        playBeep(high = false) { this.playTone(high ? 880 : 440, high ? 0.35 : 0.18, 'triangle', 0.15); }
+        playBoost() { this.playTone(220, 0.45, 'sawtooth', 0.12, 660); }
+        playJump() { this.playTone(280, 0.4, 'sine', 0.14, 740); }
+        playWallHit(intensity = 0.5) { this.playTone(110, 0.15, 'square', 0.08 * intensity, 55); }
+        playSkill(skillId) {
+            if (skillId === 'flight') this.playTone(320, 0.65, 'sine', 0.15, 920);
+            else if (skillId === 'triple') this.playTone(180, 0.35, 'sawtooth', 0.16, 780);
+            else if (skillId === 'freeze') this.playTone(1100, 0.5, 'triangle', 0.15, 320);
+            else if (skillId === 'thunder') {
+                this.playTone(950, 0.12, 'sawtooth', 0.18, 120);
+                setTimeout(() => this.playTone(180, 0.45, 'square', 0.14, 42), 60);
+            } else if (skillId === 'destroy') {
+                this.playTone(140, 0.55, 'sawtooth', 0.22, 28);
+                this.playTone(90, 0.65, 'square', 0.14, 22);
+            } else if (skillId === 'star') {
+                this.playTone(523, 0.12, 'triangle', 0.16);
+                setTimeout(() => this.playTone(659, 0.12, 'triangle', 0.16), 90);
+                setTimeout(() => this.playTone(784, 0.12, 'triangle', 0.16), 180);
+                setTimeout(() => this.playTone(1046, 0.35, 'triangle', 0.18), 270);
+            } else if (skillId === 'hardboiled') {
+                this.playTone(95, 0.85, 'sawtooth', 0.24, 165);
+                this.playTone(62, 0.95, 'square', 0.16, 48);
+                setTimeout(() => this.playTone(140, 0.45, 'sawtooth', 0.18, 220), 180);
+            }
+        }
+    }
+    const sound = new SoundEngine();
+
+    // ==========================================
+    // 3. グローバル状態・Three.js初期化
+    // ==========================================
+    let currentUserId = 'user_' + Math.random().toString(36).slice(2, 10);
+    let selectedCarIndex = 0;
+    let selectedTrackIndex = 0;
+    let selectedSkillIndex = 0;
+    let raceSize = 4;
+    let roomMaxSize = 4;
+    let gameState = 'TITLE'; // TITLE, COUNTDOWN, RACING, FINISHED
+    let raceStartTime = 0;
+    let elapsedRaceTime = 0;
+    let posSyncInterval = null;
+    let roomChannel = null;
+    let peer = null;
+    let peerConns = [];
+    let hostConn = null;
+
+    let roomState = {
+        active: false,
+        code: '',
+        isHost: false,
+        playerName: 'RACER-1',
+        members: [],
+        remoteStates: {},
+        fillAI: true
+    };
+
+    const keys = {};
+    const touchInput = { left: false, right: false, gas: false, brake: false, nitro: false };
+
+    const container = document.getElementById('gameContainer');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1400);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.68);
+    scene.add(ambientLight);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.95);
+    dirLight.position.set(120, 220, 100);
+    scene.add(dirLight);
+
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+    const carsGroup = new THREE.Group();
+    scene.add(carsGroup);
+    const particlesGroup = new THREE.Group();
+    scene.add(particlesGroup);
+
+    let splineCurve = null;
+    let trackSamples = [];
+    const TRACK_SAMPLE_COUNT = 520;
+    let branchRoute = null;
+    let boostPads = [];
+    let jumpRamps = [];
+    let cars = [];
+    let particles = [];
+    let effects = [];
+    let snowPoints = null;
+
+    // 自分の車両オブジェクトを安全に取得するヘルパー
+    function getPlayerCar() {
+        return cars.find(c => c.isPlayer) || cars[0] || null;
+    }
+
+    // 現在のルームメンバーが使用していない車両インデックスをランダムに選ぶ
+    function pickAvailableCarIndex(members) {
+        const used = new Set(members.map(m => m.carIdx));
+        const available = CARS_DATA.map((_, i) => i).filter(i => !used.has(i));
+        if (available.length > 0) {
+            return available[Math.floor(Math.random() * available.length)];
+        }
+        return Math.floor(Math.random() * CARS_DATA.length);
+    }
+
+    // ==========================================
+    // 4. テクスチャ＆個性的な3D車両メッシュ生成
+    // ==========================================
+    const createSignTexture = (bgColor, textColor, mainText, subText = '') => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, 0, 512, 128);
+        ctx.strokeStyle = textColor;
+        ctx.lineWidth = 8;
+        ctx.strokeRect(6, 6, 500, 116);
+        ctx.fillStyle = textColor;
+        ctx.textAlign = 'center';
+        ctx.font = '900 40px Orbitron, sans-serif';
+        ctx.fillText(mainText, 256, subText ? 60 : 78);
+        if (subText) {
+            ctx.font = '700 22px Orbitron, sans-serif';
+            ctx.fillText(subText, 256, 100);
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.anisotropy = 4;
+        return tex;
+    };
+
+    const buildAsphaltTexture = (roadHex, lineHex, theme) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#' + roadHex.toString(16).padStart(6, '0');
+        ctx.fillRect(0, 0, 256, 256);
+
+        for (let i = 0; i < 420; i++) {
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.08)';
+            ctx.fillRect((i * 73) % 256, (i * 137) % 256, 2, 3);
+        }
+        if (theme === 'desert' || theme === 'canyon') {
+            ctx.fillStyle = 'rgba(217, 119, 6, 0.22)';
+            ctx.fillRect(0, 0, 28, 256);
+            ctx.fillRect(228, 0, 28, 256);
+        } else if (theme === 'snow') {
+            ctx.fillStyle = 'rgba(226, 232, 240, 0.45)';
+            ctx.fillRect(0, 0, 32, 256);
+            ctx.fillRect(224, 0, 32, 256);
+        }
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(10, 0, 6, 256);
+        ctx.fillRect(240, 0, 6, 256);
+        ctx.fillStyle = '#' + lineHex.toString(16).padStart(6, '0');
+        ctx.fillRect(125, 16, 6, 96);
+        ctx.fillRect(125, 144, 6, 96);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.anisotropy = 8;
+        return tex;
+    };
+
+    const buildGuardrailTexture = (neonHex) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, 256, 128);
+        const grad = ctx.createLinearGradient(0, 12, 0, 96);
+        grad.addColorStop(0, '#cbd5e1');
+        grad.addColorStop(0.5, '#64748b');
+        grad.addColorStop(1, '#475569');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 12, 256, 82);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(114, 0, 28, 128);
+        ctx.fillStyle = '#' + neonHex.toString(16).padStart(6, '0');
+        ctx.fillRect(118, 42, 20, 16);
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        return tex;
+    };
+
+    const buildBuildingFacadeTexture = (baseHex, windowHex, isCity) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 128;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#' + baseHex.toString(16).padStart(6, '0');
+        ctx.fillRect(0, 0, 128, 256);
+
+        if (isCity) {
+            for (let y = 12; y < 248; y += 22) {
+                for (let x = 10; x < 118; x += 22) {
+                    const lit = Math.random() > 0.35;
+                    ctx.fillStyle = lit ? windowHex : 'rgba(15, 23, 42, 0.7)';
+                    ctx.fillRect(x, y, 14, 12);
+                }
+            }
+        } else {
+            ctx.fillStyle = 'rgba(0,0,0,0.12)';
+            for (let y = 0; y < 256; y += 16) ctx.fillRect(0, y, 128, 3);
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+    };
+
+    function createCarMesh(carData) {
+        const group = new THREE.Group();
+        const bodyMat = new THREE.MeshStandardMaterial({ color: carData.color, metalness: 0.65, roughness: 0.22 });
+        const darkCarbonMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.5, roughness: 0.45 });
+        const glassMat = new THREE.MeshStandardMaterial({ color: 0x060b14, metalness: 0.92, roughness: 0.1 });
+        const accentMat = new THREE.MeshStandardMaterial({ color: carData.accent, metalness: 0.7, roughness: 0.25 });
+        const glowMat = new THREE.MeshBasicMaterial({ color: carData.accent });
+
+        const id = carData.id;
+        let bodyW = 2.26, bodyL = 4.75, bodyH = 0.56;
+        if (id === 'tbk') { bodyW = 2.38; bodyL = 5.15; bodyH = 0.48; }
+        else if (id === 'pidhhr') { bodyW = 2.58; bodyL = 5.35; bodyH = 0.52; }
+        else if (id === 'aero') { bodyW = 1.65; bodyL = 4.85; bodyH = 0.46; }
+        else if (id === 'thunder') { bodyW = 2.42; bodyL = 4.85; bodyH = 0.64; }
+        else if (id === 'phantom') { bodyW = 2.18; bodyL = 4.35; bodyH = 0.54; }
+        else if (id === 'mur') { bodyW = 2.38; bodyL = 4.80; bodyH = 0.46; }
+
+        const mainBody = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, bodyL), bodyMat);
+        mainBody.position.set(0, 0.52, 0);
+        group.add(mainBody);
+        group.userData.bodyMat = bodyMat;
+        group.userData.originalColor = carData.color;
+
+        // 車種別キャビン＆個性パーツ
+        if (id === 'aero') {
+            const nose = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.34, 2.2), bodyMat);
+            nose.position.set(0, 0.42, 1.9);
+            const fWing = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.08, 0.45), accentMat);
+            fWing.position.set(0, 0.26, 2.75);
+            group.add(nose, fWing);
+            [-1, 1].forEach(s => {
+                const pod = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 2.2), bodyMat);
+                pod.position.set(s * 1.0, 0.46, -0.2);
+                group.add(pod);
+            });
+            const cockpit = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.48, 1.45), glassMat);
+            cockpit.position.set(0, 0.88, -0.3);
+            group.add(cockpit);
+        } else if (id === 'tnok') {
+            const dome = new THREE.Mesh(new THREE.SphereGeometry(0.88, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), glassMat);
+            dome.scale.set(1.0, 0.65, 1.65);
+            dome.position.set(0, 0.78, -0.1);
+            const ledBar = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.92, 0.14, 0.12), glowMat);
+            ledBar.position.set(0, 0.62, bodyL * 0.50);
+            group.add(dome, ledBar);
+        } else {
+            const cabinW = (id === 'mur' || id === 'tbk' || id === 'pidhhr') ? 1.62 : 1.72;
+            const cabin = new THREE.Mesh(new THREE.BoxGeometry(cabinW, 0.50, 1.95), glassMat);
+            cabin.position.set(0, 0.98, -0.15);
+            const roof = new THREE.Mesh(new THREE.BoxGeometry(cabinW * 0.92, 0.1, 1.25), bodyMat);
+            roof.position.set(0, 1.24, -0.22);
+            group.add(cabin, roof);
+        }
+
+        if (id === 'thunder') {
+            const blower = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.36, 0.95), accentMat);
+            blower.position.set(0, 0.96, 1.15);
+            group.add(blower);
+        }
+        if (id === 'tbk' || id === 'pidhhr') {
+            const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.62, 1.65), accentMat);
+            fin.position.set(0, 1.25, -1.55);
+            group.add(fin);
+        }
+        if (id === 'kmr') {
+            [-1, 1].forEach(s => {
+                const strip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, bodyL * 0.72), glowMat);
+                strip.position.set(s * (bodyW * 0.52), 0.36, 0);
+                group.add(strip);
+            });
+        }
+        if (id === 'mur') {
+            for (let i = 0; i < 4; i++) {
+                const louver = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.14), darkCarbonMat);
+                louver.position.set(0, 0.82, -1.1 - i * 0.28);
+                group.add(louver);
+            }
+        }
+
+        // ウイング造形
+        const wingY = id === 'pidhhr' ? 1.52 : 1.32;
+        const wingZ = -bodyL * 0.44;
+        if (id === 'phantom') {
+            const duck = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.96, 0.24, 0.45), accentMat);
+            duck.position.set(0, 0.92, wingZ);
+            duck.rotation.x = -0.35;
+            group.add(duck);
+        } else {
+            const wBlade = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.2, 0.09, 0.48), accentMat);
+            wBlade.position.set(0, wingY, wingZ);
+            group.add(wBlade);
+            if (id === 'pidhhr') {
+                const wBlade2 = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.35, 0.09, 0.42), darkCarbonMat);
+                wBlade2.position.set(0, wingY - 0.32, wingZ - 0.1);
+                group.add(wBlade2);
+            }
+            [-0.55, 0.55].forEach(px => {
+                const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.58, 0.24), darkCarbonMat);
+                pylon.position.set(px, wingY - 0.28, wingZ + 0.05);
+                group.add(pylon);
+            });
+        }
+
+        // マフラー（PIDHHRはトリプルジェット）
+        const pipeGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.4, 12);
+        pipeGeo.rotateX(Math.PI / 2);
+        const pipeMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.2 });
+        const pipeXs = id === 'pidhhr' ? [-0.55, 0, 0.55] : [-0.45, 0.45];
+        pipeXs.forEach(mx => {
+            const pipe = new THREE.Mesh(pipeGeo, pipeMat);
+            pipe.position.set(mx, 0.36, -bodyL * 0.51);
+            group.add(pipe);
+        });
+
+        // ライト＆ホイール
+        const headMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+        const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2a55 });
+        const headGlowMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false });
+        const headBeamMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        const tailGlowMat = new THREE.MeshBasicMaterial({ color: 0xff1e56, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending, depthWrite: false });
+
+        [-bodyW * 0.32, bodyW * 0.32].forEach(hx => {
+            const hl = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.12), headMat);
+            hl.position.set(hx, 0.58, bodyL * 0.49);
+            const hGlow = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), headGlowMat);
+            hGlow.scale.set(1.4, 0.7, 0.6);
+            hGlow.position.set(hx, 0.58, bodyL * 0.52);
+            const beamGeo = new THREE.ConeGeometry(1.15, 7.5, 12, 1, true);
+            beamGeo.rotateX(Math.PI / 2);
+            const hBeam = new THREE.Mesh(beamGeo, headBeamMat);
+            hBeam.position.set(hx, 0.44, bodyL * 0.5 + 3.7);
+            group.add(hl, hGlow, hBeam);
+        });
+
+        const tailBar = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.84, 0.14, 0.1), tailMat);
+        tailBar.position.set(0, 0.72, -bodyL * 0.50);
+        const tGlow = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.96, 0.38, 0.32), tailGlowMat);
+        tGlow.position.set(0, 0.72, -bodyL * 0.53);
+        group.add(tailBar, tGlow);
+
+        const wOffsetX = id === 'aero' ? 1.18 : bodyW * 0.51;
+        const wGeo = new THREE.CylinderGeometry(0.45, 0.45, id === 'thunder' ? 0.52 : 0.4, 18);
+        wGeo.rotateZ(Math.PI / 2);
+        const rGeo = new THREE.CylinderGeometry(0.27, 0.27, id === 'thunder' ? 0.54 : 0.42, 12);
+        rGeo.rotateZ(Math.PI / 2);
+        const wMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.75 });
+        [[-wOffsetX, 0.45, 1.52], [wOffsetX, 0.45, 1.52], [-wOffsetX, 0.45, -1.52], [wOffsetX, 0.45, -1.52]].forEach(([wx, wy, wz]) => {
+            const w = new THREE.Mesh(wGeo, wMat);
+            w.position.set(wx, wy, wz);
+            const r = new THREE.Mesh(rGeo, accentMat);
+            r.position.set(wx, wy, wz);
+            group.add(w, r);
+        });
+
+        // 凍結エフェクト用氷ブロック
+        const iceMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(bodyW + 0.7, 1.9, bodyL + 0.7),
+            new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55, roughness: 0.1 })
+        );
+        iceMesh.position.y = 0.95;
+        iceMesh.visible = false;
+        group.add(iceMesh);
+        group.userData.iceMesh = iceMesh;
+
+        // 飛翔スキル用クアッドコプタードローン
+        const droneGroup = new THREE.Group();
+        droneGroup.position.set(0, 2.85, 0);
+        droneGroup.visible = false;
+
+        const droneBody = new THREE.Mesh(
+            new THREE.BoxGeometry(1.1, 0.28, 1.35),
+            new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.75, roughness: 0.3 })
+        );
+        droneGroup.add(droneBody);
+
+        const droneCore = new THREE.Mesh(
+            new THREE.SphereGeometry(0.22, 12, 10),
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        );
+        droneCore.position.set(0, -0.18, 0);
+        droneGroup.add(droneCore);
+
+        const armMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.35 });
+        const podMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+        const rotorMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+        const tetherMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 });
+
+        const rotors = [];
+        const armOffsets = [
+            [-1.05, 0.95], [1.05, 0.95],
+            [-1.05, -0.95], [1.05, -0.95]
+        ];
+        armOffsets.forEach(([ax, az]) => {
+            const armLen = Math.hypot(ax, az);
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, armLen), armMat);
+            arm.position.set(ax * 0.5, 0, az * 0.5);
+            arm.rotation.y = Math.atan2(ax, az);
+            droneGroup.add(arm);
+
+            const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.26, 12), podMat);
+            pod.position.set(ax, 0.04, az);
+            droneGroup.add(pod);
+
+            const rotor = new THREE.Group();
+            rotor.position.set(ax, 0.22, az);
+            const blade1 = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.03, 0.16), rotorMat);
+            const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 1.15), rotorMat);
+            rotor.add(blade1, blade2);
+            droneGroup.add(rotor);
+            rotors.push(rotor);
+
+            // 車のルーフ四隅へ繋がるテザー（半透明シアンケーブル）
+            const start = new THREE.Vector3(ax * 0.72, -0.1, az * 0.72);
+            const end = new THREE.Vector3(ax * 0.55, -1.75, az * 0.65);
+            const tetherVec = new THREE.Vector3().subVectors(end, start);
+            const tether = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, tetherVec.length(), 6), tetherMat);
+            tether.position.copy(start).addScaledVector(tetherVec, 0.5);
+            tether.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tetherVec.clone().normalize());
+            droneGroup.add(tether);
+        });
+
+        droneGroup.userData.rotors = rotors;
+        group.add(droneGroup);
+        group.userData.droneGroup = droneGroup;
+
+        return group;
+    }
+
+    // ==========================================
+    // 5. コース・分岐ルート・ステージ固有情景構築
+    // ==========================================
+    function isNearTrack(x, z, minDist) {
+        for (let i = 0; i < trackSamples.length; i += 2) {
+            const p = trackSamples[i].pt;
+            if (Math.hypot(p.x - x, p.z - z) < minDist) return true;
+        }
+        if (branchRoute && branchRoute.samples) {
+            for (let i = 0; i < branchRoute.samples.length; i += 2) {
+                const p = branchRoute.samples[i].pt;
+                if (Math.hypot(p.x - x, p.z - z) < minDist) return true;
+            }
+        }
+        return false;
+    }
+
+    function buildTrack(trackIdx) {
+        while (worldGroup.children.length > 0) worldGroup.remove(worldGroup.children[0]);
+        if (snowPoints) { scene.remove(snowPoints); snowPoints = null; }
+        boostPads = [];
+        jumpRamps = [];
+        trackSamples = [];
+
+        const track = TRACKS_DATA[trackIdx];
+        scene.background = new THREE.Color(track.skyTop);
+        scene.fog = new THREE.FogExp2(track.fogColor, 0.0014);
+
+        const ground = new THREE.Mesh(
+            new THREE.PlaneGeometry(2600, 2600),
+            new THREE.MeshStandardMaterial({ color: track.groundColor, roughness: 0.9 })
+        );
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -0.05;
+        worldGroup.add(ground);
+
+        const ctrlPts = track.points.map(([x, z, y]) => new THREE.Vector3(x, y || 0, z));
+        splineCurve = new THREE.CatmullRomCurve3(ctrlPts, true, 'catmullrom', 0.5);
+        for (let i = 0; i < TRACK_SAMPLE_COUNT; i++) {
+            const t = i / TRACK_SAMPLE_COUNT;
+            const pt = splineCurve.getPointAt(t);
+            const tan = splineCurve.getTangentAt(t).normalize();
+            const flatTan = new THREE.Vector3(tan.x, 0, tan.z).normalize();
+            trackSamples.push({ t, pt, tan, normal: new THREE.Vector3(-flatTan.z, 0, flatTan.x) });
+        }
+
+        // 分岐ルート
+        const bStartIdx = Math.floor(TRACK_SAMPLE_COUNT * 0.30);
+        const bEndIdx = Math.floor(TRACK_SAMPLE_COUNT * 0.45);
+        const bSide = (trackIdx % 2 === 0) ? 1 : -1;
+        const bPeakOffset = bSide * (track.roadWidth * 1.65 + 16);
+        const bRawPts = [];
+        for (let i = 0; i <= 44; i++) {
+            const u = i / 44;
+            const baseS = trackSamples[Math.floor(bStartIdx + (bEndIdx - bStartIdx) * u) % TRACK_SAMPLE_COUNT];
+            bRawPts.push(baseS.pt.clone().addScaledVector(baseS.normal, Math.sin(u * Math.PI) * bPeakOffset));
+        }
+        const bCurve = new THREE.CatmullRomCurve3(bRawPts, false, 'catmullrom', 0.5);
+        const bSamples = [];
+        for (let i = 0; i <= 90; i++) {
+            const u = i / 90;
+            const pt = bCurve.getPointAt(u);
+            const tan = bCurve.getTangentAt(u).normalize();
+            bSamples.push({ u, pt, tan, normal: new THREE.Vector3(-tan.z, 0, tan.x) });
+        }
+        branchRoute = { startIdx: bStartIdx, endIdx: bEndIdx, side: bSide, width: track.roadWidth * 0.72, samples: bSamples };
+
+        // メイン道路・壁生成
+        const hw = track.roadWidth * 0.5;
+        const wallOff = hw + 1.5;
+        const wallH = 2.0;
+        const rPos = [], rUV = [], rIdx = [], wPos = [], wUV = [], wIdx = [];
+        let cumDist = 0;
+        for (let i = 0; i <= TRACK_SAMPLE_COUNT; i++) {
+            const s = trackSamples[i % TRACK_SAMPLE_COUNT];
+            if (i > 0) cumDist += s.pt.distanceTo(trackSamples[(i - 1) % TRACK_SAMPLE_COUNT].pt);
+            const l = s.pt.clone().addScaledVector(s.normal, -hw);
+            const r = s.pt.clone().addScaledVector(s.normal, hw);
+            rPos.push(l.x, s.pt.y + 0.04, l.z, r.x, s.pt.y + 0.04, r.z);
+            rUV.push(0, cumDist / 18, 1, cumDist / 18);
+
+            const lw = s.pt.clone().addScaledVector(s.normal, -wallOff);
+            const rw = s.pt.clone().addScaledVector(s.normal, wallOff);
+            wPos.push(lw.x, s.pt.y, lw.z, lw.x, s.pt.y + wallH, lw.z, rw.x, s.pt.y, rw.z, rw.x, s.pt.y + wallH, rw.z);
+            wUV.push(cumDist / 6.5, 0, cumDist / 6.5, 1, cumDist / 6.5, 0, cumDist / 6.5, 1);
+
+            if (i < TRACK_SAMPLE_COUNT) {
+                const rb = i * 2;
+                rIdx.push(rb, rb + 1, rb + 2, rb + 1, rb + 3, rb + 2);
+                const wb = i * 4;
+                const inOpen = (i >= bStartIdx - 4 && i <= bEndIdx + 4);
+                if (!(inOpen && bSide === -1)) wIdx.push(wb, wb + 4, wb + 1, wb + 1, wb + 4, wb + 5);
+                if (!(inOpen && bSide === 1)) wIdx.push(wb + 2, wb + 3, wb + 6, wb + 3, wb + 7, wb + 6);
+            }
+        }
+        const rGeo = new THREE.BufferGeometry();
+        rGeo.setAttribute('position', new THREE.Float32BufferAttribute(rPos, 3));
+        rGeo.setAttribute('uv', new THREE.Float32BufferAttribute(rUV, 2));
+        rGeo.setIndex(rIdx);
+        rGeo.computeVertexNormals();
+        worldGroup.add(new THREE.Mesh(rGeo, new THREE.MeshStandardMaterial({ map: buildAsphaltTexture(track.roadColor, track.railNeonColor, track.theme), roughness: 0.75 })));
+
+        const wallMat = new THREE.MeshStandardMaterial({ map: buildGuardrailTexture(track.railNeonColor), side: THREE.DoubleSide });
+        const wGeo = new THREE.BufferGeometry();
+        wGeo.setAttribute('position', new THREE.Float32BufferAttribute(wPos, 3));
+        wGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wUV, 2));
+        wGeo.setIndex(wIdx);
+        wGeo.computeVertexNormals();
+        worldGroup.add(new THREE.Mesh(wGeo, wallMat));
+
+        // 分岐道路メッシュ
+        const bhw = branchRoute.width * 0.5;
+        const bWallOff = bhw + 1.4;
+        const brPos = [], brUV = [], brIdx = [], bwPos = [], bwUV = [], bwIdx = [];
+        let bCum = 0;
+        for (let i = 0; i < bSamples.length; i++) {
+            const bs = bSamples[i];
+            if (i > 0) bCum += bs.pt.distanceTo(bSamples[i - 1].pt);
+            const l = bs.pt.clone().addScaledVector(bs.normal, -bhw);
+            const r = bs.pt.clone().addScaledVector(bs.normal, bhw);
+            brPos.push(l.x, bs.pt.y + 0.09, l.z, r.x, bs.pt.y + 0.09, r.z);
+            brUV.push(0, bCum / 18, 1, bCum / 18);
+            if (i < bSamples.length - 1) {
+                const b = i * 2;
+                brIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+            }
+            const isPortal = (i < 12 || i > bSamples.length - 13);
+            const lw = bs.pt.clone().addScaledVector(bs.normal, -bWallOff);
+            const rw = bs.pt.clone().addScaledVector(bs.normal, bWallOff);
+            bwPos.push(lw.x, bs.pt.y, lw.z, lw.x, bs.pt.y + wallH, lw.z, rw.x, bs.pt.y, rw.z, rw.x, bs.pt.y + wallH, rw.z);
+            bwUV.push(bCum / 6.5, 0, bCum / 6.5, 1, bCum / 6.5, 0, bCum / 6.5, 1);
+            if (i < bSamples.length - 1) {
+                const wb = i * 4;
+                if (!isPortal || bSide === -1) bwIdx.push(wb, wb + 4, wb + 1, wb + 1, wb + 4, wb + 5);
+                if (!isPortal || bSide === 1) bwIdx.push(wb + 2, wb + 3, wb + 6, wb + 3, wb + 7, wb + 6);
+            }
+        }
+        const brGeo = new THREE.BufferGeometry();
+        brGeo.setAttribute('position', new THREE.Float32BufferAttribute(brPos, 3));
+        brGeo.setAttribute('uv', new THREE.Float32BufferAttribute(brUV, 2));
+        brGeo.setIndex(brIdx);
+        brGeo.computeVertexNormals();
+        worldGroup.add(new THREE.Mesh(brGeo, new THREE.MeshStandardMaterial({ map: buildAsphaltTexture(track.roadColor, 0xfacc15, track.theme), roughness: 0.75 })));
+
+        const bwGeo = new THREE.BufferGeometry();
+        bwGeo.setAttribute('position', new THREE.Float32BufferAttribute(bwPos, 3));
+        bwGeo.setAttribute('uv', new THREE.Float32BufferAttribute(bwUV, 2));
+        bwGeo.setIndex(bwIdx);
+        bwGeo.computeVertexNormals();
+        worldGroup.add(new THREE.Mesh(bwGeo, wallMat));
+
+        // スタートゲート
+        const s0 = trackSamples[0];
+        const gateAngle = Math.atan2(s0.tan.x, s0.tan.z);
+        const banner = new THREE.Mesh(
+            new THREE.BoxGeometry(track.roadWidth + 3.2, 2.4, 1.2),
+            new THREE.MeshBasicMaterial({ map: createSignTexture('#090d16', '#38bdf8', 'NITRO CIRCUIT', 'START / FINISH') })
+        );
+        banner.position.set(s0.pt.x, s0.pt.y + 8.2, s0.pt.z);
+        banner.rotation.y = gateAngle;
+        worldGroup.add(banner);
+
+        // ブーストパッド
+        [0.14, 0.56, 0.78].forEach(ratio => {
+            const s = trackSamples[Math.floor(TRACK_SAMPLE_COUNT * ratio)];
+            const pad = new THREE.Mesh(
+                new THREE.PlaneGeometry(5.0, 9.0).rotateX(-Math.PI / 2),
+                new THREE.MeshBasicMaterial({ map: createSignTexture('#0c4a6e', '#38bdf8', 'NITRO PAD') })
+            );
+            pad.position.set(s.pt.x, s.pt.y + 0.12, s.pt.z);
+            pad.rotation.y = Math.atan2(s.tan.x, s.tan.z);
+            worldGroup.add(pad);
+            boostPads.push({ pos: s.pt.clone(), radius: 5.5 });
+        });
+        const midB = bSamples[Math.floor(bSamples.length * 0.5)];
+        const bPad = new THREE.Mesh(
+            new THREE.PlaneGeometry(5.2, 9.5).rotateX(-Math.PI / 2),
+            new THREE.MeshBasicMaterial({ map: createSignTexture('#064e3b', '#34d399', 'SHORTCUT') })
+        );
+        bPad.position.set(midB.pt.x, midB.pt.y + 0.14, midB.pt.z);
+        bPad.rotation.y = Math.atan2(midB.tan.x, midB.tan.z);
+        worldGroup.add(bPad);
+        boostPads.push({ pos: midB.pt.clone(), radius: 5.8 });
+
+        // ジャンプ台
+        [0.23, 0.68].forEach(ratio => {
+            const s = trackSamples[Math.floor(TRACK_SAMPLE_COUNT * ratio)];
+            const shape = new THREE.Shape();
+            shape.moveTo(0, 0); shape.lineTo(13, 0); shape.lineTo(13, 2.6); shape.closePath();
+            const geo = new THREE.ExtrudeGeometry(shape, { depth: 7.5, bevelEnabled: false });
+            geo.translate(0, 0, -3.75); geo.rotateY(-Math.PI / 2);
+            const ramp = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.4 }));
+            ramp.position.set(s.pt.x, s.pt.y + 0.05, s.pt.z);
+            ramp.rotation.y = Math.atan2(s.tan.x, s.tan.z);
+            worldGroup.add(ramp);
+            jumpRamps.push({ pos: s.pt.clone(), tan: s.tan.clone(), normal: s.normal.clone(), width: 7.5, length: 13.0, height: 2.6 });
+        });
+
+        buildStageScenery(track);
+    }
+
+    function buildStageScenery(track) {
+        const isCity = track.theme.startsWith('city') || track.theme === 'osaka_neon';
+        const bColors = isCity ? [0x0f172a, 0x1e293b, 0x172554] : track.theme === 'desert' ? [0xd97706, 0xb45309] : track.theme === 'snow' ? [0x475569, 0x64748b] : [0x7c2d12, 0x9a3412];
+
+        // Track center for placing iconic skyline landmarks
+        let cx = 0, cz = 0;
+        trackSamples.forEach(s => { cx += s.pt.x; cz += s.pt.z; });
+        cx /= trackSamples.length;
+        cz /= trackSamples.length;
+
+        // 1. 上海ナイト (city_neon): 東方明珠タワー・中華風五重塔・赤い提灯・牌楼ゲート
+        if (track.theme === 'city_neon') {
+            const pearl = new THREE.Group();
+            const poleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.25 });
+            const pinkGlow = new THREE.MeshBasicMaterial({ color: 0xec4899 });
+            const cyanGlow = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+            const coreShaft = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.8, 120, 12), poleMat);
+            coreShaft.position.y = 60;
+            pearl.add(coreShaft);
+            for (let k = 0; k < 3; k++) {
+                const ang = (k / 3) * Math.PI * 2;
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.4, 52, 8), poleMat);
+                leg.position.set(Math.cos(ang) * 14, 22, Math.sin(ang) * 14);
+                leg.rotation.z = Math.cos(ang) * 0.42;
+                leg.rotation.x = -Math.sin(ang) * 0.42;
+                pearl.add(leg);
+            }
+            const lowerOrb = new THREE.Mesh(new THREE.SphereGeometry(14, 20, 16), pinkGlow);
+            lowerOrb.position.y = 42;
+            const upperOrb = new THREE.Mesh(new THREE.SphereGeometry(10.5, 20, 16), cyanGlow);
+            upperOrb.position.y = 84;
+            const topOrb = new THREE.Mesh(new THREE.SphereGeometry(4.8, 16, 12), pinkGlow);
+            topOrb.position.y = 112;
+            const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 1.4, 48, 8), poleMat);
+            spire.position.y = 136;
+            pearl.add(lowerOrb, upperOrb, topOrb, spire);
+            pearl.position.set(cx + 120, 0, cz - 140);
+            worldGroup.add(pearl);
+
+            const lanternMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+            const goldCapMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.2 });
+            const postMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.5 });
+            for (let i = 0; i < TRACK_SAMPLE_COUNT; i += 14) {
+                const s = trackSamples[i];
+                [-1, 1].forEach(side => {
+                    const lx = s.pt.x + s.normal.x * side * (track.roadWidth * 0.5 + 3.2);
+                    const lz = s.pt.z + s.normal.z * side * (track.roadWidth * 0.5 + 3.2);
+                    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 6.2, 6), postMat);
+                    pole.position.set(lx, s.pt.y + 3.1, lz);
+                    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 8), lanternMat);
+                    globe.scale.set(1, 0.82, 1);
+                    globe.position.set(lx, s.pt.y + 6.2, lz);
+                    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 8), goldCapMat);
+                    capTop.position.set(lx, s.pt.y + 6.95, lz);
+                    const capBot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 8), goldCapMat);
+                    capBot.position.set(lx, s.pt.y + 5.45, lz);
+                    worldGroup.add(pole, globe, capTop, capBot);
+                });
+            }
+
+            [0.25, 0.72].forEach(ratio => {
+                const s = trackSamples[Math.floor(TRACK_SAMPLE_COUNT * ratio)];
+                const gate = new THREE.Group();
+                const hw = track.roadWidth * 0.5 + 2.4;
+                [-hw, hw].forEach(px => {
+                    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.0, 12.5, 10), postMat);
+                    pillar.position.set(px, 6.25, 0);
+                    gate.add(pillar);
+                });
+                const beam1 = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 5, 1.4, 1.4), postMat);
+                beam1.position.y = 10.6;
+                const roof = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 8, 1.1, 3.2), goldCapMat);
+                roof.position.y = 12.6;
+                gate.add(beam1, roof);
+                gate.position.set(s.pt.x, s.pt.y, s.pt.z);
+                gate.rotation.y = Math.atan2(s.tan.x, s.tan.z);
+                worldGroup.add(gate);
+            });
+        }
+
+        // 2. 大阪ベイエリア (osaka_neon): 大観覧車・大阪城モチーフ天守閣・道頓堀ネオン看板
+        if (track.theme === 'osaka_neon') {
+            const wheel = new THREE.Group();
+            const rim = new THREE.Mesh(new THREE.TorusGeometry(42, 1.8, 10, 32), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+            rim.position.y = 54;
+            const innerRim = new THREE.Mesh(new THREE.TorusGeometry(28, 0.9, 8, 24), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+            innerRim.position.y = 54;
+            wheel.add(rim, innerRim);
+            for (let k = 0; k < 12; k++) {
+                const ang = (k / 12) * Math.PI * 2;
+                const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.7, 84, 0.7), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+                spoke.position.y = 54;
+                spoke.rotation.z = ang;
+                wheel.add(spoke);
+                const gondola = new THREE.Mesh(new THREE.BoxGeometry(3.5, 3.5, 3.5), new THREE.MeshBasicMaterial({ color: k % 2 === 0 ? 0xf472b6 : 0x38bdf8 }));
+                gondola.position.set(Math.cos(ang) * 42, 54 + Math.sin(ang) * 42, 0);
+                wheel.add(gondola);
+            }
+            const baseL = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.6, 60, 8), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+            baseL.position.set(-16, 27, 0); baseL.rotation.z = -0.32;
+            const baseR = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.6, 60, 8), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+            baseR.position.set(16, 27, 0); baseR.rotation.z = 0.32;
+            wheel.add(baseL, baseR);
+            wheel.position.set(cx + 150, 0, cz + 60);
+            wheel.rotation.y = 0.6;
+            worldGroup.add(wheel);
+
+            const castle = new THREE.Group();
+            const stoneMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 });
+            const whiteWall = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+            const roofGreen = new THREE.MeshStandardMaterial({ color: 0x10b981, metalness: 0.4, roughness: 0.3 });
+            const stoneBase = new THREE.Mesh(new THREE.BoxGeometry(42, 18, 42), stoneMat);
+            stoneBase.position.y = 9;
+            castle.add(stoneBase);
+            for (let t = 0; t < 4; t++) {
+                const sz = 30 - t * 6;
+                const y = 18 + t * 11;
+                const tier = new THREE.Mesh(new THREE.BoxGeometry(sz, 9, sz), whiteWall);
+                tier.position.y = y + 4.5;
+                const eave = new THREE.Mesh(new THREE.BoxGeometry(sz + 7, 2.4, sz + 7), roofGreen);
+                eave.position.y = y + 9.2;
+                castle.add(tier, eave);
+            }
+            const spire = new THREE.Mesh(new THREE.ConeGeometry(4, 10, 4), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+            spire.position.y = 66; spire.rotation.y = Math.PI / 4;
+            castle.add(spire);
+            castle.position.set(cx - 120, 0, cz - 110);
+            worldGroup.add(castle);
+
+            const osakaSigns = [
+                { bg: '#be123c', fg: '#fef08a', main: 'OSAKA', sub: 'DOTONBORI' },
+                { bg: '#701a75', fg: '#38bdf8', main: 'TAKOYAKI', sub: 'HOT & CRISPY' },
+                { bg: '#991b1b', fg: '#fde047', main: 'GULICO', sub: 'RUNNING MAN' },
+                { bg: '#1e1b4b', fg: '#f43f5e', main: 'NAMBA', sub: 'NEON STREET' }
+            ];
+            for (let i = 0; i < TRACK_SAMPLE_COUNT; i += 24) {
+                const s = trackSamples[i];
+                const ang = Math.atan2(s.tan.x, s.tan.z);
+                const arch = new THREE.Group();
+                arch.position.set(s.pt.x, s.pt.y, s.pt.z);
+                arch.rotation.y = ang;
+                const pillarMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xbe123c, emissiveIntensity: 0.6 });
+                [-1, 1].forEach(side => {
+                    const p = new THREE.Mesh(new THREE.BoxGeometry(0.9, 11, 0.9), pillarMat);
+                    p.position.set(side * (track.roadWidth * 0.5 + 2.0), 5.5, 0);
+                    arch.add(p);
+                });
+                const signData = osakaSigns[(i / 24) % osakaSigns.length];
+                const topBoard = new THREE.Mesh(
+                    new THREE.BoxGeometry(track.roadWidth + 5, 2.8, 1.0),
+                    new THREE.MeshBasicMaterial({ map: createSignTexture(signData.bg, signData.fg, signData.main, signData.sub) })
+                );
+                topBoard.position.set(0, 11.2, 0);
+                arch.add(topBoard);
+                for (let lx = -track.roadWidth * 0.4; lx <= track.roadWidth * 0.4; lx += 3.5) {
+                    const lantern = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.55, 8, 8),
+                        new THREE.MeshBasicMaterial({ color: Math.abs(lx) % 7 < 3 ? 0xff4d6d : 0xfacc15 })
+                    );
+                    lantern.position.set(lx, 9.2, 0);
+                    arch.add(lantern);
+                }
+                worldGroup.add(arch);
+            }
+        }
+
+        // 3. 東京メトロポリス（未来都市ホログラムゲート・空中モノレールチューブ）
+        if (track.theme === 'city_tokyo') {
+            for (let i = 0; i < TRACK_SAMPLE_COUNT; i += 22) {
+                const s = trackSamples[i];
+                const ang = Math.atan2(s.tan.x, s.tan.z);
+                const ringCol = i % 44 === 0 ? 0x22d3ee : 0xa855f7;
+                const holoGate = new THREE.Mesh(
+                    new THREE.TorusGeometry(track.roadWidth * 0.62, 0.42, 8, 32, Math.PI),
+                    new THREE.MeshBasicMaterial({ color: ringCol, transparent: true, opacity: 0.85 })
+                );
+                holoGate.position.set(s.pt.x, s.pt.y + 0.5, s.pt.z);
+                holoGate.rotation.y = ang;
+                worldGroup.add(holoGate);
+
+                if (i % 44 === 0) {
+                    const tube = new THREE.Mesh(
+                        new THREE.CylinderGeometry(1.1, 1.1, 56, 12).rotateZ(Math.PI / 2),
+                        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.25 })
+                    );
+                    tube.position.set(s.pt.x, s.pt.y + 18, s.pt.z);
+                    tube.rotation.y = ang;
+                    worldGroup.add(tube);
+                }
+            }
+        }
+
+        // 4. カイロ砂漠遺跡（オアシスの青い池＆ヤシの木）
+        if (track.theme === 'desert') {
+            [0.18, 0.62].forEach(ratio => {
+                const s = trackSamples[Math.floor(TRACK_SAMPLE_COUNT * ratio)];
+                const ox = s.pt.x + s.normal.x * (track.roadWidth * 0.5 + 34);
+                const oz = s.pt.z + s.normal.z * (track.roadWidth * 0.5 + 34);
+                if (!isNearTrack(ox, oz, track.roadWidth * 0.5 + 16)) {
+                    const pond = new THREE.Mesh(
+                        new THREE.CircleGeometry(14, 24).rotateX(-Math.PI / 2),
+                        new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.15, metalness: 0.4, emissive: 0x0369a1, emissiveIntensity: 0.25 })
+                    );
+                    pond.position.set(ox, 0.15, oz);
+                    worldGroup.add(pond);
+                    for (let k = 0; k < 5; k++) {
+                        const a = (k / 5) * Math.PI * 2;
+                        const px = ox + Math.cos(a) * 15, pz = oz + Math.sin(a) * 15;
+                        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.75, 10, 6), new THREE.MeshStandardMaterial({ color: 0x78350f }));
+                        trunk.position.set(px, 5, pz);
+                        const leaf = new THREE.Mesh(new THREE.ConeGeometry(4.2, 3.2, 7), new THREE.MeshStandardMaterial({ color: 0x15803d }));
+                        leaf.position.set(px, 10.2, pz);
+                        worldGroup.add(trunk, leaf);
+                    }
+                }
+            });
+        }
+
+        // 沿道の建物・自然物（各ステージの個性を建物デザイン自体に反映）
+        for (let i = 0; i < TRACK_SAMPLE_COUNT; i += 4) {
+            const s = trackSamples[i];
+            [-1, 1].forEach(side => {
+                const dist = track.roadWidth * 0.5 + 14 + Math.random() * 26;
+                const bx = s.pt.x + s.normal.x * side * dist;
+                const bz = s.pt.z + s.normal.z * side * dist;
+                if (isNearTrack(bx, bz, track.roadWidth * 0.5 + 9)) return;
+
+                if (track.theme === 'desert') {
+                    const r = Math.random();
+                    if (r < 0.28) {
+                        const pSize = 14 + Math.random() * 14;
+                        const pyr = new THREE.Mesh(new THREE.ConeGeometry(pSize, pSize * 1.45, 4), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.9 }));
+                        pyr.position.set(bx, pSize * 0.72, bz);
+                        worldGroup.add(pyr);
+                        return;
+                    }
+                    if (r < 0.62) {
+                        const dune = new THREE.Mesh(
+                            new THREE.SphereGeometry(14 + Math.random() * 14, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
+                            new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.95 })
+                        );
+                        dune.scale.set(1.4, 0.55, 1.2);
+                        dune.position.set(bx, -0.5, bz);
+                        worldGroup.add(dune);
+                        return;
+                    }
+                    if (r < 0.82) {
+                        const obelisk = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1.6, 16, 4), new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.7 }));
+                        obelisk.position.set(bx, 8, bz);
+                        worldGroup.add(obelisk);
+                        return;
+                    }
+                }
+                if (track.theme === 'snow') {
+                    const r = Math.random();
+                    if (r < 0.42) {
+                        const mR = 18 + Math.random() * 20;
+                        const mH = 42 + Math.random() * 58;
+                        const peak = new THREE.Mesh(new THREE.ConeGeometry(mR, mH, 6), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 }));
+                        peak.position.set(bx, mH * 0.5 - 2, bz);
+                        const snowCap = new THREE.Mesh(new THREE.ConeGeometry(mR * 0.48, mH * 0.44, 6), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 }));
+                        snowCap.position.set(bx, mH * 0.78 - 2, bz);
+                        worldGroup.add(peak, snowCap);
+                        return;
+                    }
+                    if (r < 0.85) {
+                        const tree = new THREE.Mesh(new THREE.ConeGeometry(3.8, 12, 6), new THREE.MeshStandardMaterial({ color: 0x065f46 }));
+                        tree.position.set(bx, s.pt.y + 6, bz);
+                        const cap = new THREE.Mesh(new THREE.ConeGeometry(2.6, 5, 6), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+                        cap.position.set(bx, s.pt.y + 10, bz);
+                        worldGroup.add(tree, cap);
+                        return;
+                    }
+                }
+                if (track.theme === 'city_tokyo' && Math.random() < 0.22) {
+                    const sakura = new THREE.Mesh(new THREE.SphereGeometry(3.8, 8, 8), new THREE.MeshStandardMaterial({ color: 0xf9a8d4 }));
+                    sakura.position.set(bx, s.pt.y + 6.2, bz);
+                    worldGroup.add(sakura);
+                    return;
+                }
+
+                // 建物本体
+                const w = 10 + Math.random() * 14, d = 10 + Math.random() * 14, h = 16 + Math.random() * 44;
+                const col = bColors[Math.floor(Math.random() * bColors.length)];
+                const rotY = Math.atan2(s.tan.x, s.tan.z);
+
+                // 上海: 赤＆金の装飾・瓦屋根風パゴダビル
+                if (track.theme === 'city_neon') {
+                    const tex = buildBuildingFacadeTexture(col, Math.random() < 0.5 ? '#facc15' : '#ef4444', true);
+                    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65 }));
+                    b.position.set(bx, s.pt.y + h * 0.5, bz);
+                    b.rotation.y = rotY;
+                    worldGroup.add(b);
+                    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 5.5, 4), new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.5 }));
+                    roof.position.set(bx, s.pt.y + h + 2.75, bz);
+                    roof.rotation.y = rotY + Math.PI / 4;
+                    worldGroup.add(roof);
+                    const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.7, d + 0.6), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+                    trim.position.set(bx, s.pt.y + h * 0.85, bz);
+                    trim.rotation.y = rotY;
+                    worldGroup.add(trim);
+                }
+                // 大阪: 道頓堀風のカラフルなネオン看板付きビル
+                else if (track.theme === 'osaka_neon') {
+                    const winCol = Math.random() < 0.5 ? '#f43f5e' : '#facc15';
+                    const tex = buildBuildingFacadeTexture(col, winCol, true);
+                    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
+                    b.position.set(bx, s.pt.y + h * 0.5, bz);
+                    b.rotation.y = rotY;
+                    worldGroup.add(b);
+                    const signColor = [0xf43f5e, 0xfacc15, 0x38bdf8, 0xec4899][Math.floor(Math.random() * 4)];
+                    const neonBoard = new THREE.Mesh(new THREE.BoxGeometry(w * 0.82, h * 0.35, 0.8), new THREE.MeshBasicMaterial({ color: signColor }));
+                    neonBoard.position.set(
+                        bx - s.normal.x * side * (d * 0.5 + 0.5),
+                        s.pt.y + h * 0.55,
+                        bz - s.normal.z * side * (d * 0.5 + 0.5)
+                    );
+                    neonBoard.rotation.y = rotY;
+                    worldGroup.add(neonBoard);
+                }
+                // 東京: サイバー未来都市のガラス＆発光エッジビル
+                else if (track.theme === 'city_tokyo') {
+                    const tex = buildBuildingFacadeTexture(0x0b172a, Math.random() < 0.5 ? '#22d3ee' : '#a855f7', true);
+                    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h * 1.15, d), new THREE.MeshStandardMaterial({ map: tex, metalness: 0.7, roughness: 0.2 }));
+                    b.position.set(bx, s.pt.y + (h * 1.15) * 0.5, bz);
+                    b.rotation.y = rotY;
+                    worldGroup.add(b);
+                    const glowCol = Math.random() < 0.5 ? 0x22d3ee : 0xa855f7;
+                    const line = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.6, d + 0.4), new THREE.MeshBasicMaterial({ color: glowCol }));
+                    line.position.set(bx, s.pt.y + (h * 1.15) * 0.75, bz);
+                    line.rotation.y = rotY;
+                    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.6, 14, 6), new THREE.MeshBasicMaterial({ color: glowCol }));
+                    spire.position.set(bx, s.pt.y + h * 1.15 + 7, bz);
+                    worldGroup.add(line, spire);
+                }
+                // その他（レッドロック峡谷など）
+                else {
+                    const tex = buildBuildingFacadeTexture(col, '#38bdf8', false);
+                    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }));
+                    b.position.set(bx, s.pt.y + h * 0.5, bz);
+                    b.rotation.y = rotY;
+                    worldGroup.add(b);
+                }
+            });
+        }
+
+        if (track.theme === 'snow') {
+            const pts = [];
+            for (let i = 0; i < 600; i++) pts.push((Math.random() - 0.5) * 600, Math.random() * 80, (Math.random() - 0.5) * 600);
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+            snowPoints = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 0.9 }));
+            scene.add(snowPoints);
+        }
+    }
+
+    // ==========================================
+    // 6. 車両生成・スキルエフェクト・物理＆AI制御
+    // ==========================================
+    function spawnRaceCars() {
+        while (carsGroup.children.length > 0) carsGroup.remove(carsGroup.children[0]);
+        cars = [];
+
+        const s0 = trackSamples[0];
+        const gridOffsets = [
+            { forward: -6, lateral: -4.2 }, { forward: -6, lateral: 4.2 },
+            { forward: -14, lateral: -4.2 }, { forward: -14, lateral: 4.2 },
+            { forward: -22, lateral: -4.2 }, { forward: -22, lateral: 4.2 },
+            { forward: -30, lateral: -4.2 }, { forward: -30, lateral: 4.2 }
+        ];
+
+        let activeRacers = [];
+        const aiNamesPool = [
+            'SHADOW', 'APEX-BOT', 'VORTEX', 'BLAZE', 'NEON-X', 'DRIFT-K', 'CYBER-7',
+            'PHANTOM', 'NITRO-Z', 'VIPER', 'TEMPEST', 'ECLIPSE', 'STRIKER', 'COBALT',
+            'IGNITE', 'ZERO-G', 'KRONOS', 'HYPER-9', 'VALKYRIE', 'NOVA-R', 'TITAN',
+            'PULSE', 'FURY-X', 'SPECTRE', 'QUANTUM', 'ZENITH', 'ORION', 'RAIDEN'
+        ];
+        const aiNames = [...aiNamesPool].sort(() => Math.random() - 0.5);
+        if (roomState.active && roomState.members.length > 0) {
+            activeRacers = [...roomState.members];
+            if (roomState.fillAI) {
+                while (activeRacers.length < roomMaxSize) {
+                    const k = activeRacers.length;
+                    activeRacers.push({ uid: `ai_${k}`, name: aiNames[(k - 1) % aiNames.length], carIdx: (selectedCarIndex + k) % CARS_DATA.length, isLocal: false, isAI: true });
+                }
+            }
+        } else {
+            activeRacers = [{ uid: currentUserId, name: 'YOU', carIdx: selectedCarIndex, isLocal: true, isAI: false }];
+            for (let k = 1; k < raceSize; k++) {
+                activeRacers.push({ uid: `ai_${k}`, name: aiNames[(k - 1) % aiNames.length], carIdx: (selectedCarIndex + k) % CARS_DATA.length, isLocal: false, isAI: true });
+            }
+        }
+
+        for (let i = 0; i < activeRacers.length; i++) {
+            const m = activeRacers[i];
+            const isPlayer = !!m.isLocal;
+            const isAI = !!m.isAI;
+            const carData = isPlayer ? CARS_DATA[selectedCarIndex] : CARS_DATA[(m.carIdx ?? i) % CARS_DATA.length];
+            const skillObj = isPlayer ? SKILLS_DATA[selectedSkillIndex] : SKILLS_DATA[i % SKILLS_DATA.length];
+            const mesh = createCarMesh(carData);
+            const gOff = gridOffsets[i % gridOffsets.length];
+            const pos = s0.pt.clone().addScaledVector(s0.tan, gOff.forward).addScaledVector(s0.normal, gOff.lateral);
+            const heading = Math.atan2(s0.tan.x, s0.tan.z);
+            const startIdx = findClosestNodeIndex(pos);
+
+            mesh.position.copy(pos);
+            mesh.rotation.y = heading;
+            carsGroup.add(mesh);
+
+            cars.push({
+                id: i, name: isPlayer ? (roomState.active ? roomState.playerName : 'YOU') : m.name,
+                isPlayer, isAI, isRemotePlayer: !isPlayer && !isAI, remoteMemberId: m.uid,
+                data: carData, mesh, pos, prevPos: pos.clone(), vel: new THREE.Vector3(),
+                heading, speed: 0, yPos: 0, yVel: 0, isAirborne: false,
+                nitro: 100, nitroActive: false, lap: 1, lastSampleIdx: startIdx, totalProgress: startIdx,
+                finished: false, finishTime: 0, onBranch: false,
+                aiLaneOffset: (i % 2 === 0 ? -1 : 1) * (2.2 + (i % 3) * 0.9),
+                aiPace: 0.88 + (i % 4) * 0.035, aiTakesBranch: (i % 2 === 1),
+                aiStuckTimer: 0,
+                skill: skillObj, skillActive: false, skillCooldown: 0,
+                flightTimer: 0, tripleCharges: 0, tripleTimer: 0,
+                freezeEffectTimer: 0, thunderEffectTimer: 0, destroyEffectTimer: 0,
+                starTimer: 0, hardboiledTimer: 0,
+                frozenTimer: 0, thunderTimer: 0, destroyTimer: 0, wallHitCooldown: 0
+            });
+        }
+    }
+
+    function spawnParticle(x, y, z, colorHex, burst = false) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), new THREE.MeshBasicMaterial({ color: colorHex }));
+        mesh.position.set(x, y, z);
+        particlesGroup.add(mesh);
+        particles.push({
+            mesh,
+            vel: new THREE.Vector3((Math.random() - 0.5) * (burst ? 16 : 4), Math.random() * (burst ? 9 : 3), (Math.random() - 0.5) * (burst ? 16 : 4)),
+            life: 0.45
+        });
+    }
+
+    function spawnLightningBolt(targetPos) {
+        const boltGroup = new THREE.Group();
+        const mat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        const glowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.7 });
+        let curX = targetPos.x, curZ = targetPos.z;
+        for (let i = 0; i < 7; i++) {
+            const y0 = targetPos.y + (65 * i) / 7;
+            const y1 = targetPos.y + (65 * (i + 1)) / 7;
+            const nx = targetPos.x + (i === 6 ? 0 : (Math.random() - 0.5) * 4.5);
+            const nz = targetPos.z + (i === 6 ? 0 : (Math.random() - 0.5) * 4.5);
+            const segH = Math.hypot(nx - curX, y1 - y0, nz - curZ);
+            const seg = new THREE.Mesh(new THREE.BoxGeometry(0.48, segH, 0.48), mat);
+            seg.position.set((curX + nx) * 0.5, (y0 + y1) * 0.5, (curZ + nz) * 0.5);
+            const glow = new THREE.Mesh(new THREE.BoxGeometry(1.3, segH, 1.3), glowMat);
+            glow.position.copy(seg.position);
+            boltGroup.add(seg, glow);
+            curX = nx; curZ = nz;
+        }
+        particlesGroup.add(boltGroup);
+        effects.push({ type: 'lightning', mesh: boltGroup, life: 0.35, maxLife: 0.35 });
+        for (let k = 0; k < 10; k++) spawnParticle(targetPos.x, targetPos.y + 1.0, targetPos.z, k % 2 === 0 ? 0xfef08a : 0x38bdf8, true);
+    }
+
+    function spawnShockwave(pos, colorHex, maxScale = 18, life = 0.45) {
+        const ringGeo = new THREE.RingGeometry(0.6, 1.2, 32);
+        ringGeo.rotateX(-Math.PI / 2);
+        const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
+        ring.position.set(pos.x, pos.y + 0.5, pos.z);
+        particlesGroup.add(ring);
+        effects.push({ type: 'shockwave', mesh: ring, life, maxLife: life, maxScale });
+    }
+
+    function activateCarSkill(car) {
+        if (gameState !== 'RACING' || car.finished) return;
+        if (car.skillActive || car.skillCooldown > 0 || car.frozenTimer > 0 || car.destroyTimer > 0) return;
+        const sid = car.skill.id;
+        car.skillActive = true;
+        if (car.isPlayer) sound.playSkill(sid);
+
+        if (sid === 'flight') {
+            car.flightTimer = 3.2; car.yVel = 12; car.isAirborne = true;
+            if (car.isPlayer) showRaceBanner('🪽 FLIGHT ACTIVATED! (FREEZE IMMUNE)');
+        } else if (sid === 'triple') {
+            car.tripleCharges = 3; car.tripleTimer = 0.01;
+            if (car.isPlayer) showRaceBanner('🚀 TRIPLE THRUST ACTIVATED!');
+        } else if (sid === 'freeze') {
+            let hitCount = 0; const hitRemoteIds = [];
+            cars.forEach(other => {
+                if (other.id !== car.id && other.pos.distanceTo(car.pos) < 110 && other.flightTimer <= 0 && other.starTimer <= 0) {
+                    other.frozenTimer = 3.0; other.speed *= 0.35; hitCount++;
+                    if (other.isRemotePlayer) hitRemoteIds.push(other.remoteMemberId);
+                }
+            });
+            if (hitRemoteIds.length > 0) broadcastRoomMsg({ type: 'FREEZE_HIT', targets: hitRemoteIds, duration: 3.0 });
+            car.freezeEffectTimer = 3.0;
+            if (car.isPlayer) showRaceBanner(`❄️ FREEZE BLAST! (${hitCount} HIT)`);
+        } else if (sid === 'thunder') {
+            let hitCount = 0; const hitRemoteIds = [];
+            cars.forEach(other => {
+                if (other.id !== car.id && other.destroyTimer <= 0 && other.starTimer <= 0) {
+                    other.thunderTimer = 2.6; other.speed *= 0.3; other.vel.multiplyScalar(0.3);
+                    if (other.flightTimer > 0) { other.flightTimer = 0; other.yVel = -10; }
+                    spawnLightningBolt(other.pos.clone().setY(other.yPos));
+                    spawnShockwave(other.pos.clone().setY(other.yPos), 0xfef08a, 10, 0.4);
+                    hitCount++;
+                    if (other.isRemotePlayer) hitRemoteIds.push(other.remoteMemberId);
+                }
+            });
+            if (hitRemoteIds.length > 0) broadcastRoomMsg({ type: 'THUNDER_HIT', targets: hitRemoteIds, duration: 2.6 });
+            car.thunderEffectTimer = 2.6;
+            if (car.isPlayer) showRaceBanner(`⚡ THUNDER STRIKE! (${hitCount} HIT)`);
+        } else if (sid === 'destroy') {
+            spawnShockwave(car.pos.clone().setY(car.yPos), 0xef4444, 28, 0.55);
+            spawnShockwave(car.pos.clone().setY(car.yPos), 0xf97316, 18, 0.4);
+            let hitCount = 0; const hitRemoteIds = [];
+            cars.forEach(other => {
+                if (other.id !== car.id && other.pos.distanceTo(car.pos) < 85 && other.starTimer <= 0) {
+                    other.destroyTimer = 3.0; other.speed = 0; other.vel.set(0, 0, 0);
+                    other.yVel = 14; other.isAirborne = true; other.flightTimer = 0;
+                    for (let k = 0; k < 14; k++) spawnParticle(other.pos.x, other.yPos + 1.0, other.pos.z, k % 2 === 0 ? 0xef4444 : 0xf59e0b, true);
+                    hitCount++;
+                    if (other.isRemotePlayer) hitRemoteIds.push(other.remoteMemberId);
+                }
+            });
+            if (hitRemoteIds.length > 0) broadcastRoomMsg({ type: 'DESTROY_HIT', targets: hitRemoteIds, duration: 3.0 });
+            car.destroyEffectTimer = 3.0;
+            if (car.isPlayer) showRaceBanner(`💥 DESTROY BLAST! (${hitCount} WRECKED)`);
+        } else if (sid === 'star') {
+            car.starTimer = 5.0;
+            car.frozenTimer = 0;
+            car.thunderTimer = 0;
+            car.destroyTimer = 0;
+            spawnShockwave(car.pos.clone().setY(car.yPos), 0xfacc15, 14, 0.45);
+            if (car.isPlayer) showRaceBanner('⭐ STAR POWER! (INVINCIBLE)');
+        } else if (sid === 'hardboiled') {
+            car.hardboiledTimer = 10.0;
+            car.frozenTimer = 0;
+            car.thunderTimer = 0;
+            spawnShockwave(car.pos.clone().setY(car.yPos), 0xf97316, 16, 0.5);
+            if (car.isPlayer) showRaceBanner('🔥 HARDBOILED! (10s RAMMING RUSH)');
+        }
+    }
+
+    function showRaceBanner(text) {
+        const el = document.getElementById('raceBanner');
+        el.textContent = text;
+        el.classList.remove('hidden');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.add('hidden'), 2200);
+    }
+
+    function findClosestNodeIndex(pos) {
+        let minD = Infinity, best = 0;
+        for (let i = 0; i < trackSamples.length; i++) {
+            const dx = trackSamples[i].pt.x - pos.x, dz = trackSamples[i].pt.z - pos.z;
+            const d = dx * dx + dz * dz;
+            if (d < minD) { minD = d; best = i; }
+        }
+        return best;
+    }
+
+    function findClosestBranchSample(pos) {
+        let minD = Infinity, best = 0;
+        for (let i = 0; i < branchRoute.samples.length; i++) {
+            const dx = branchRoute.samples[i].pt.x - pos.x, dz = branchRoute.samples[i].pt.z - pos.z;
+            const d = dx * dx + dz * dz;
+            if (d < minD) { minD = d; best = i; }
+        }
+        return { idx: best, distSq: minD, sample: branchRoute.samples[best] };
+    }
+
+    function enforceWallBoundary(car, track) {
+        if (car.flightTimer > 0 || car.yPos > 2.8) return;
+        const idx = findClosestNodeIndex(car.pos);
+        const s = trackSamples[idx];
+        const mainMax = track.roadWidth * 0.5 - 0.9;
+        const mainLat = new THREE.Vector3().subVectors(car.pos, s.pt).dot(s.normal);
+
+        let activeS = s, activeMax = mainMax, activeLat = mainLat;
+        if (branchRoute && idx >= branchRoute.startIdx - 8 && idx <= branchRoute.endIdx + 8) {
+            const bInfo = findClosestBranchSample(car.pos);
+            const bMax = branchRoute.width * 0.5 - 0.8;
+            const bLat = new THREE.Vector3().subVectors(car.pos, bInfo.sample.pt).dot(bInfo.sample.normal);
+            const inMain = Math.abs(mainLat) <= mainMax + 0.5;
+            const inBranch = Math.abs(bLat) <= bMax + 0.5;
+            const isOpening = (idx <= branchRoute.startIdx + 10 || idx >= branchRoute.endIdx - 10);
+
+            if (isOpening) {
+                if (inMain && inBranch) {
+                    const towardBranch = (mainLat * branchRoute.side) > mainMax * 0.35;
+                    car.onBranch = towardBranch;
+                    return;
+                }
+                if (inBranch && !inMain) {
+                    car.onBranch = true;
+                } else if (inMain && !inBranch) {
+                    if (mainLat * branchRoute.side > mainMax * 0.5) {
+                        car.onBranch = true;
+                        return;
+                    }
+                    car.onBranch = false;
+                }
+            }
+            if (car.onBranch) { activeS = bInfo.sample; activeMax = bMax; activeLat = bLat; }
+        } else {
+            car.onBranch = false;
+        }
+
+        const excess = Math.abs(activeLat) - activeMax;
+        if (excess > 0) {
+            const sign = Math.sign(activeLat) || 1;
+            car.pos.addScaledVector(activeS.normal, -sign * excess);
+            const intoWall = car.vel.dot(activeS.normal) * sign;
+            if (intoWall > 0) {
+                const spd = car.vel.length();
+                car.vel.addScaledVector(activeS.normal, -sign * intoWall);
+                if (car.vel.lengthSq() > 0.1) car.vel.normalize().multiplyScalar(spd * 0.94);
+
+                const wallHeading = Math.atan2(activeS.tan.x, activeS.tan.z);
+                let hDiff = wallHeading - car.heading;
+                while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+                while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+                car.heading += hDiff * (car.isAI ? 0.28 : 0.12);
+
+                if (intoWall > 22 && car.wallHitCooldown <= 0) {
+                    car.wallHitCooldown = 0.35;
+                    spawnParticle(car.pos.x, 0.7, car.pos.z, 0xfbbf24, true);
+                    if (car.isPlayer) sound.playWallHit(Math.min(1, intoWall / 65));
+                }
+            }
+        }
+    }
+
+    function resetCarToTrack(car) {
+        const s = trackSamples[findClosestNodeIndex(car.pos)];
+        car.pos.copy(s.pt); car.yPos = 0.2; car.yVel = 0; car.isAirborne = false;
+        car.vel.set(0, 0, 0); car.speed = 0; car.heading = Math.atan2(s.tan.x, s.tan.z);
+        if (car.isPlayer) { sound.playBeep(false); showRaceBanner('⟲ TRACK RECOVERY'); }
+    }
+
+    function updateCar(car, dt) {
+        const track = TRACKS_DATA[selectedTrackIndex];
+        car.prevPos.copy(car.pos);
+        if (car.wallHitCooldown > 0) car.wallHitCooldown -= dt;
+
+        if (car.frozenTimer > 0) { car.frozenTimer -= dt; car.mesh.userData.iceMesh.visible = true; }
+        else car.mesh.userData.iceMesh.visible = false;
+
+        // 自分の車が凍結中は画面も凍らせる
+        if (car.isPlayer) {
+            const freezeOverlay = document.getElementById('freezeOverlay');
+            if (freezeOverlay) {
+                freezeOverlay.style.opacity = car.frozenTimer > 0 ? '1' : '0';
+            }
+        }
+
+        // スター発動中は車体をゲーミング（レインボー発光）にする
+        const bodyMat = car.mesh.userData.bodyMat;
+        if (bodyMat) {
+            if (car.starTimer > 0) {
+                const hue = (performance.now() * 0.004) % 1;
+                bodyMat.color.setHSL(hue, 1.0, 0.58);
+                bodyMat.emissive.setHSL(hue, 1.0, 0.35);
+                bodyMat.emissiveIntensity = 1.25;
+            } else {
+                bodyMat.color.setHex(car.mesh.userData.originalColor);
+                bodyMat.emissive.setHex(0x000000);
+                bodyMat.emissiveIntensity = 0;
+            }
+        }
+
+        const droneGroup = car.mesh.userData.droneGroup;
+        if (droneGroup) {
+            if (car.flightTimer > 0) {
+                droneGroup.visible = true;
+                droneGroup.position.y = 2.85 + Math.sin(performance.now() * 0.012) * 0.12;
+                droneGroup.userData.rotors.forEach(r => { r.rotation.y += dt * 28; });
+            } else {
+                droneGroup.visible = false;
+            }
+        }
+
+        if (car.thunderTimer > 0) {
+            car.thunderTimer -= dt;
+            if (Math.random() < 0.35) spawnParticle(car.pos.x, car.yPos + 1.2, car.pos.z, 0xfef08a, false);
+        }
+
+        if (car.destroyTimer > 0) {
+            car.destroyTimer -= dt;
+            car.mesh.rotation.y += dt * 11;
+            car.mesh.rotation.x = Math.sin(car.destroyTimer * 18) * 0.25;
+            car.mesh.rotation.z = Math.cos(car.destroyTimer * 14) * 0.35;
+            car.yPos = Math.max(0, car.yPos + car.yVel * dt);
+            car.yVel -= 32 * dt;
+            car.mesh.position.set(car.pos.x, car.yPos, car.pos.z);
+            if (Math.random() < 0.45) spawnParticle(car.pos.x, car.yPos + 0.9, car.pos.z, Math.random() < 0.5 ? 0x1e293b : 0xf97316, false);
+            if (car.destroyTimer <= 0) {
+                car.destroyTimer = 0; car.mesh.rotation.x = 0; car.mesh.rotation.z = 0;
+                car.yPos = 0.2; car.yVel = 0; car.isAirborne = false;
+                const s = trackSamples[findClosestNodeIndex(car.pos)];
+                car.heading = Math.atan2(s.tan.x, s.tan.z);
+                car.mesh.rotation.y = car.heading;
+                spawnShockwave(car.pos, 0x38bdf8, 8, 0.35);
+                if (car.isPlayer) showRaceBanner('⟲ MACHINE REPAIRED!');
+            }
+            return;
+        }
+
+        if (car.skillActive) {
+            if (car.skill.id === 'flight') {
+                car.flightTimer -= dt;
+                if (car.flightTimer <= 0) { car.flightTimer = 0; car.skillActive = false; car.skillCooldown = car.skill.cooldown; }
+            } else if (car.skill.id === 'triple') {
+                car.tripleTimer -= dt;
+                if (car.tripleTimer <= 0 && car.tripleCharges > 0) {
+                    const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
+                    car.vel.addScaledVector(fwd, 48); car.tripleCharges--;
+                    if (car.isPlayer) sound.playBoost();
+                    for (let k = 0; k < 6; k++) spawnParticle(car.pos.x, 0.6, car.pos.z, 0xf43f5e, true);
+                    car.tripleTimer = car.tripleCharges > 0 ? 0.85 : 0.65;
+                } else if (car.tripleCharges === 0 && car.tripleTimer <= 0) { car.skillActive = false; car.skillCooldown = car.skill.cooldown; }
+            } else if (car.skill.id === 'freeze') {
+                car.freezeEffectTimer -= dt;
+                if (car.freezeEffectTimer <= 0) { car.skillActive = false; car.skillCooldown = car.skill.cooldown; }
+            } else if (car.skill.id === 'thunder') {
+                car.thunderEffectTimer -= dt;
+                if (car.thunderEffectTimer <= 0) { car.skillActive = false; car.skillCooldown = car.skill.cooldown; }
+            } else if (car.skill.id === 'destroy') {
+                car.destroyEffectTimer -= dt;
+                if (car.destroyEffectTimer <= 0) { car.skillActive = false; car.skillCooldown = car.skill.cooldown; }
+            } else if (car.skill.id === 'star') {
+                car.starTimer -= dt;
+                if (Math.random() < 0.6) {
+                    const cols = [0xfef08a, 0x38bdf8, 0xf472b6, 0x4ade80, 0xf97316];
+                    spawnParticle(car.pos.x, car.yPos + 0.8, car.pos.z, cols[Math.floor(Math.random() * cols.length)], false);
+                }
+                if (car.starTimer <= 0) {
+                    car.starTimer = 0;
+                    car.skillActive = false;
+                    car.skillCooldown = car.skill.cooldown;
+                }
+            } else if (car.skill.id === 'hardboiled') {
+                car.hardboiledTimer -= dt;
+                if (Math.random() < 0.75) {
+                    const cols = [0xf97316, 0xef4444, 0xfacc15];
+                    spawnParticle(
+                        car.pos.x + (Math.random() - 0.5) * 2.2,
+                        car.yPos + 0.5 + Math.random() * 0.8,
+                        car.pos.z + (Math.random() - 0.5) * 2.2,
+                        cols[Math.floor(Math.random() * cols.length)],
+                        false
+                    );
+                }
+                if (car.hardboiledTimer <= 0) {
+                    car.hardboiledTimer = 0;
+                    car.skillActive = false;
+                    car.skillCooldown = car.skill.cooldown;
+                }
+            }
+        } else if (car.skillCooldown > 0) car.skillCooldown = Math.max(0, car.skillCooldown - dt);
+
+        if (car.isRemotePlayer) {
+            const r = roomState.remoteStates[car.remoteMemberId];
+            if (r) {
+                car.pos.lerp(new THREE.Vector3(r.x, r.y || 0, r.z), Math.min(1, dt * 14));
+                car.yPos = r.y || 0; car.heading = r.heading ?? car.heading;
+                car.speed = r.speed ?? 0; car.lap = r.lap ?? car.lap;
+                car.lastSampleIdx = r.sampleIdx ?? car.lastSampleIdx;
+                car.totalProgress = (car.lap - 1) * TRACK_SAMPLE_COUNT + car.lastSampleIdx;
+            }
+            car.mesh.position.set(car.pos.x, car.yPos, car.pos.z);
+            car.mesh.rotation.y = car.heading;
+            return;
+        }
+
+        let throttle = 0, steer = 0, wantDrift = false, wantNitro = false;
+        if (gameState === 'RACING' && !car.finished) {
+            if (car.isPlayer) {
+                if (keys['ArrowUp'] || keys['KeyW'] || touchInput.gas) throttle += 1;
+                if (keys['ArrowDown'] || touchInput.brake) throttle -= 0.75;
+                if (keys['ArrowLeft'] || keys['KeyA'] || touchInput.left) steer += 1;
+                if (keys['ArrowRight'] || keys['KeyD'] || touchInput.right) steer -= 1;
+                wantDrift = !!(keys['ShiftLeft'] || keys['ShiftRight']);
+                wantNitro = !!(keys['Space'] || touchInput.nitro);
+            } else if (car.isAI) {
+                if (car.speed < 8 && car.frozenTimer <= 0 && car.thunderTimer <= 0 && car.destroyTimer <= 0) {
+                    car.aiStuckTimer = (car.aiStuckTimer || 0) + dt;
+                    if (car.aiStuckTimer > 1.2) {
+                        car.aiStuckTimer = 0;
+                        const curS = trackSamples[findClosestNodeIndex(car.pos)];
+                        car.pos.copy(curS.pt).addScaledVector(curS.normal, car.aiLaneOffset * 0.5);
+                        car.vel.copy(curS.tan).multiplyScalar(32);
+                        car.heading = Math.atan2(curS.tan.x, curS.tan.z);
+                        car.onBranch = false;
+                    }
+                } else {
+                    car.aiStuckTimer = 0;
+                }
+
+                const curIdx = findClosestNodeIndex(car.pos);
+                let targetPt;
+                const inBranchZone = branchRoute && car.aiTakesBranch && curIdx >= branchRoute.startIdx - 4 && curIdx <= branchRoute.endIdx - 6;
+                if (inBranchZone || car.onBranch) {
+                    const bInfo = findClosestBranchSample(car.pos);
+                    const bNext = Math.min(branchRoute.samples.length - 1, bInfo.idx + 8);
+                    targetPt = branchRoute.samples[bNext].pt.clone();
+                    if (bInfo.idx >= branchRoute.samples.length - 10) {
+                        const exitS = trackSamples[(branchRoute.endIdx + 6) % TRACK_SAMPLE_COUNT];
+                        targetPt = exitS.pt.clone().addScaledVector(exitS.normal, car.aiLaneOffset);
+                    }
+                } else {
+                    const tS = trackSamples[(curIdx + 10) % TRACK_SAMPLE_COUNT];
+                    targetPt = tS.pt.clone().addScaledVector(tS.normal, car.aiLaneOffset);
+                }
+                const toT = new THREE.Vector3().subVectors(targetPt, car.pos);
+                let diff = Math.atan2(toT.x, toT.z) - car.heading;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                steer = Math.max(-1, Math.min(1, diff * 3.2));
+                throttle = Math.abs(diff) > 0.7 ? 0.58 * car.aiPace : car.aiPace;
+                wantDrift = Math.abs(diff) > 0.45 && car.speed > 42;
+                if (Math.abs(diff) < 0.22 && car.nitro > 60) wantNitro = true;
+                if (!car.skillActive && car.skillCooldown <= 0 && car.frozenTimer <= 0 && Math.random() < 0.005) activateCarSkill(car);
+            }
+        }
+
+        if (car.frozenTimer > 0) { throttle *= 0.2; steer *= 0.25; wantNitro = false; }
+        if (car.thunderTimer > 0) { throttle *= 0.25; steer += (Math.random() - 0.5) * 0.4; wantNitro = false; }
+        if (car.hardboiledTimer > 0) { throttle = Math.max(throttle, 1.0); }
+
+        if (wantNitro && car.nitro > 1 && throttle > 0) {
+            car.nitroActive = true; car.nitro = Math.max(0, car.nitro - 28 * dt);
+            if (Math.random() < 0.5) spawnParticle(car.pos.x, 0.5, car.pos.z, 0x38bdf8, false);
+        } else {
+            car.nitroActive = false; car.nitro = Math.min(100, car.nitro + 8 * dt);
+        }
+
+        const speedFactor = Math.max(0.45, Math.min(1, car.speed / 28));
+        car.heading += steer * car.data.handling * (wantDrift ? 1.32 : 1.0) * speedFactor * dt;
+
+        const fwd = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
+        const right = new THREE.Vector3(Math.cos(car.heading), 0, -Math.sin(car.heading));
+        const boostMult = (car.nitroActive ? 1.24 : 1.0) * (car.flightTimer > 0 ? 1.22 : 1.0) * (car.starTimer > 0 ? 1.28 : 1.0) * (car.hardboiledTimer > 0 ? 1.32 : 1.0);
+        if (throttle > 0) car.vel.addScaledVector(fwd, throttle * car.data.accel * boostMult * dt);
+        else if (throttle < 0) car.vel.addScaledVector(fwd, throttle * car.data.accel * 0.85 * dt);
+
+        const fSpd = car.vel.dot(fwd), lSpd = car.vel.dot(right);
+        const grip = wantDrift ? 0.90 : car.data.grip;
+        car.vel.copy(fwd).multiplyScalar(Math.max(-35, Math.min(car.data.topSpeed * boostMult, fSpd * (1 - 0.35 * dt)))).addScaledVector(right, lSpd * Math.pow(1 - grip, dt * 10));
+        car.speed = car.vel.length();
+
+        if (car.isPlayer) sound.updateVehicleAudio(car.speed / car.data.topSpeed, car.nitroActive || car.flightTimer > 0 || car.starTimer > 0 || car.hardboiledTimer > 0, !car.isAirborne && car.speed > 28 && (wantDrift || Math.abs(lSpd) > 14), gameState === 'RACING' && !car.finished);
+
+        for (let step = 0; step < 3; step++) { car.pos.addScaledVector(car.vel, dt / 3); enforceWallBoundary(car, track); }
+
+        const groundY = trackSamples[findClosestNodeIndex(car.pos)]?.pt.y || 0;
+        if (car.flightTimer > 0) {
+            car.yPos += ((groundY + 8.5) - car.yPos) * Math.min(1, dt * 5); car.yVel = 0; car.isAirborne = true;
+        } else {
+            let onRamp = false;
+            for (const ramp of jumpRamps) {
+                const rel = new THREE.Vector3().subVectors(car.pos, ramp.pos);
+                const along = rel.dot(ramp.tan), across = Math.abs(rel.dot(ramp.normal));
+                if (across <= ramp.width * 0.58 && along >= -1.0 && along <= ramp.length + 1.5) {
+                    const p = Math.max(0, Math.min(1, along / ramp.length));
+                    const rampY = ramp.pos.y + p * ramp.height;
+                    if (car.yPos <= rampY + 0.6) {
+                        onRamp = true; car.yPos = rampY;
+                        if (p >= 0.78 && !car.isAirborne) { car.isAirborne = true; car.yVel = Math.max(13, car.speed * 0.16); car.vel.addScaledVector(fwd, 16); if (car.isPlayer) sound.playJump(); }
+                    }
+                }
+            }
+            if (!onRamp) {
+                if (car.isAirborne || car.yPos > groundY + 0.2) {
+                    car.yPos += car.yVel * dt; car.yVel -= 28 * dt;
+                    if (car.yPos <= groundY) {
+                        car.yPos = groundY; car.yVel = 0;
+                        if (car.isAirborne) { car.isAirborne = false; enforceWallBoundary(car, track); car.vel.addScaledVector(fwd, 14); }
+                    }
+                } else {
+                    car.yPos = groundY;
+                }
+            }
+        }
+
+        for (const pad of boostPads) {
+            if (car.pos.distanceTo(pad.pos) < pad.radius && car.yPos < 1.5) {
+                car.vel.addScaledVector(fwd, 26 * dt * 10); car.nitro = Math.min(100, car.nitro + 25 * dt);
+                if (car.isPlayer && Math.random() < 0.25) sound.playBoost();
+            }
+        }
+
+        car.mesh.position.set(car.pos.x, car.yPos, car.pos.z);
+        car.mesh.rotation.y = car.heading;
+        car.mesh.rotation.z = -steer * 0.08;
+
+        const closestIdx = findClosestNodeIndex(car.pos);
+        const diffIdx = closestIdx - car.lastSampleIdx;
+        if (diffIdx < -TRACK_SAMPLE_COUNT * 0.5) {
+            car.lap++;
+            if (car.lap > 3 && !car.finished) { car.finished = true; car.finishTime = elapsedRaceTime; if (car.isPlayer) finishPlayerRace(); }
+        } else if (diffIdx > TRACK_SAMPLE_COUNT * 0.5) car.lap = Math.max(1, car.lap - 1);
+        car.lastSampleIdx = closestIdx;
+        car.totalProgress = (car.lap - 1) * TRACK_SAMPLE_COUNT + closestIdx;
+    }
+
+    function resolveCarCollisions() {
+        const track = TRACKS_DATA[selectedTrackIndex];
+        for (let i = 0; i < cars.length; i++) {
+            for (let j = i + 1; j < cars.length; j++) {
+                const a = cars[i], b = cars[j];
+                if (Math.abs(a.yPos - b.yPos) > 2.2) continue;
+                const diff = new THREE.Vector3().subVectors(a.pos, b.pos); diff.y = 0;
+                const dist = diff.length();
+                if (dist > 0.001 && dist < 9.5) {
+                    const tryHardboiledDestroy = (attacker, victim) => {
+                        if (attacker.hardboiledTimer > 0 && victim.starTimer <= 0 && victim.destroyTimer <= 0) {
+                            victim.destroyTimer = 3.0;
+                            victim.speed = 0;
+                            victim.vel.set(0, 0, 0);
+                            victim.yVel = 14;
+                            victim.isAirborne = true;
+                            victim.flightTimer = 0;
+                            spawnShockwave(victim.pos.clone().setY(victim.yPos), 0xf97316, 14, 0.45);
+                            for (let k = 0; k < 14; k++) {
+                                spawnParticle(victim.pos.x, victim.yPos + 1.0, victim.pos.z, k % 2 === 0 ? 0xef4444 : 0xf97316, true);
+                            }
+                            if (victim.isRemotePlayer) {
+                                broadcastRoomMsg({ type: 'DESTROY_HIT', targets: [victim.remoteMemberId], duration: 3.0 });
+                            }
+                            if (attacker.isPlayer) {
+                                sound.playSkill('destroy');
+                                showRaceBanner('💥 HARDBOILED DESTROY!');
+                            }
+                        }
+                    };
+                    tryHardboiledDestroy(a, b);
+                    tryHardboiledDestroy(b, a);
+                }
+                if (dist > 0.001 && dist < 3.1) {
+                    diff.normalize();
+                    a.pos.addScaledVector(diff, (3.1 - dist) * 0.5);
+                    b.pos.addScaledVector(diff, -(3.1 - dist) * 0.5);
+                    enforceWallBoundary(a, track); enforceWallBoundary(b, track);
+                }
+            }
+        }
+    }
+
+    // ==========================================
+    // 7. レース進行・リザルト・HUD・ルーム同期
+    // ==========================================
+    function startRace() {
+        sound.init();
+        buildTrack(selectedTrackIndex);
+        spawnRaceCars();
+        startRealtimeRaceSync();
+
+        document.getElementById('titleScreen').classList.add('hidden');
+        document.getElementById('resultScreen').classList.add('hidden');
+        document.getElementById('roomModal').classList.add('hidden');
+        document.getElementById('topRightControls').classList.add('hidden');
+        document.getElementById('raceHud').classList.remove('hidden');
+
+        gameState = 'COUNTDOWN'; elapsedRaceTime = 0;
+        const cdOverlay = document.getElementById('countdownOverlay'), cdText = document.getElementById('countdownText');
+        cdOverlay.classList.remove('hidden');
+        let count = 3; cdText.textContent = count; sound.playBeep(false);
+        const cdTimer = setInterval(() => {
+            count--;
+            if (count > 0) { cdText.textContent = count; sound.playBeep(false); }
+            else {
+                cdText.textContent = 'GO!'; sound.playBeep(true);
+                gameState = 'RACING'; raceStartTime = performance.now(); clearInterval(cdTimer);
+                setTimeout(() => cdOverlay.classList.add('hidden'), 800);
+            }
+        }, 900);
+    }
+
+    function finishPlayerRace() {
+        gameState = 'FINISHED'; sound.stopVehicleAudio();
+        const sorted = [...cars].sort((a, b) => b.totalProgress - a.totalProgress);
+        const rank = sorted.findIndex(c => c.isPlayer) + 1;
+        document.getElementById('resultRankText').textContent = `${rank}${['ST', 'ND', 'RD'][rank - 1] || 'TH'} PLACE`;
+        document.getElementById('resultTable').innerHTML = sorted.map((c, idx) => `
+            <div class="flex items-center justify-between px-4 py-2 rounded-xl ${c.isPlayer ? 'bg-sky-500/25 border border-sky-400' : 'bg-slate-900/80'}">
+                <div class="flex items-center gap-3">
+                    <span class="font-racing font-black text-amber-400">#${idx + 1}</span>
+                    <div><div class="font-bold text-sm text-white">${c.name}</div><div class="text-[10px] text-slate-400">${c.data.name} / ${c.skill.name}</div></div>
+                </div>
+                <div class="font-racing text-xs text-sky-300">${c.finished ? formatTime(c.finishTime) : 'RUNNING'}</div>
+            </div>
+        `).join('');
+        document.getElementById('resultScreen').classList.remove('hidden');
+    }
+
+    function formatTime(sec) {
+        return `${Math.floor(sec / 60).toString().padStart(2, '0')}:${Math.floor(sec % 60).toString().padStart(2, '0')}.${Math.floor((sec % 1) * 100).toString().padStart(2, '0')}`;
+    }
+
+    function returnToTitle() {
+        gameState = 'TITLE'; sound.stopVehicleAudio(); stopRealtimeRaceSync();
+        document.getElementById('freezeOverlay').style.opacity = '0';
+        document.getElementById('raceHud').classList.add('hidden');
+        document.getElementById('resultScreen').classList.add('hidden');
+        document.getElementById('countdownOverlay').classList.add('hidden');
+        document.getElementById('topRightControls').classList.remove('hidden');
+        document.getElementById('titleScreen').classList.remove('hidden');
+        buildTrack(selectedTrackIndex); spawnRaceCars();
+    }
+
+    function updateHud() {
+        const player = getPlayerCar(); if (!player) return;
+        const sorted = [...cars].sort((a, b) => b.totalProgress - a.totalProgress);
+        document.getElementById('hudPos').innerHTML = `${sorted.findIndex(c => c.id === player.id) + 1}<span class="text-xs text-slate-300">/${cars.length}</span>`;
+        document.getElementById('hudLap').textContent = Math.min(3, player.lap);
+        document.getElementById('hudTime').textContent = formatTime(elapsedRaceTime);
+        document.getElementById('hudSpeed').textContent = Math.round(player.speed * 2.55);
+        document.getElementById('hudNitroPct').textContent = `${Math.round(player.nitro)}%`;
+        document.getElementById('hudNitroBar').style.width = `${Math.round(player.nitro)}%`;
+
+        const sEl = document.getElementById('hudSkillStatus');
+        document.getElementById('hudSkillIcon').textContent = player.skill.icon;
+        document.getElementById('hudSkillName').textContent = `${player.skill.name} [S]`;
+        if (player.skillActive) { sEl.textContent = 'ACTIVE!'; sEl.className = 'font-racing text-xs font-black text-sky-400 animate-pulse'; }
+        else if (player.skillCooldown > 0) { sEl.textContent = `${player.skillCooldown.toFixed(1)}s`; sEl.className = 'font-racing text-xs font-black text-amber-400'; }
+        else { sEl.textContent = 'READY'; sEl.className = 'font-racing text-xs font-black text-emerald-400'; }
+
+        const canvas = document.getElementById('minimapCanvas'), ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (!trackSamples.length) return;
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        trackSamples.forEach(s => { minX = Math.min(minX, s.pt.x); maxX = Math.max(maxX, s.pt.x); minZ = Math.min(minZ, s.pt.z); maxZ = Math.max(maxZ, s.pt.z); });
+        const scale = (canvas.width - 32) / Math.max(maxX - minX, maxZ - minZ, 1);
+        const mx = x => 16 + (x - minX) * scale, my = z => 16 + (z - minZ) * scale;
+        ctx.beginPath(); trackSamples.forEach((s, i) => i ? ctx.lineTo(mx(s.pt.x), my(s.pt.z)) : ctx.moveTo(mx(s.pt.x), my(s.pt.z))); ctx.closePath();
+        ctx.strokeStyle = 'rgba(148,163,184,0.6)'; ctx.lineWidth = 4; ctx.stroke();
+        if (branchRoute) { ctx.beginPath(); branchRoute.samples.forEach((b, i) => i ? ctx.lineTo(mx(b.pt.x), my(b.pt.z)) : ctx.moveTo(mx(b.pt.x), my(b.pt.z))); ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2.5; ctx.stroke(); }
+        cars.forEach(c => { ctx.beginPath(); ctx.arc(mx(c.pos.x), my(c.pos.z), c.isPlayer ? 4.5 : 3.0, 0, Math.PI * 2); ctx.fillStyle = c.isPlayer ? '#38bdf8' : '#f43f5e'; ctx.fill(); });
+    }
+
+    function renderSelectionCards() {
+        document.getElementById('carCards').innerHTML = CARS_DATA.map((c, idx) => `
+            <button onclick="window.selectCar(${idx})" class="p-2 rounded-xl border text-left transition cursor-pointer ${idx === selectedCarIndex ? 'bg-sky-500/25 border-sky-400' : 'bg-slate-900/70 border-slate-800 hover:border-slate-600'}">
+                <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#${c.color.toString(16).padStart(6, '0')}"></span><span class="font-racing text-[10px] font-bold text-white truncate">${c.name}</span></div>
+            </button>`).join('');
+        const cur = CARS_DATA[selectedCarIndex];
+        document.getElementById('selectedCarTitle').textContent = cur.name;
+        document.getElementById('statSpeedBar').style.width = `${cur.speedStat}%`;
+        document.getElementById('statSpeedVal').textContent = cur.speedStat;
+        document.getElementById('statAccelBar').style.width = `${cur.accelStat}%`;
+        document.getElementById('statAccelVal').textContent = cur.accelStat;
+        document.getElementById('statHandleBar').style.width = `${cur.handleStat}%`;
+        document.getElementById('statHandleVal').textContent = cur.handleStat;
+        document.getElementById('selectedCarDesc').textContent = cur.desc;
+
+        document.getElementById('trackCards').innerHTML = TRACKS_DATA.map((t, idx) => `
+            <button onclick="window.selectTrack(${idx})" class="px-2.5 py-2 rounded-xl border text-left text-xs font-bold transition cursor-pointer ${idx === selectedTrackIndex ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-600'}">${t.name}</button>`).join('');
+        document.getElementById('selectedTrackTitle').textContent = TRACKS_DATA[selectedTrackIndex].name;
+
+        document.getElementById('skillCards').innerHTML = SKILLS_DATA.map((s, idx) => `
+            <button onclick="window.selectSkill(${idx})" class="p-2 rounded-xl border text-left transition cursor-pointer ${idx === selectedSkillIndex ? 'bg-purple-500/25 border-purple-400' : 'bg-slate-900/70 border-slate-800 hover:border-slate-600'}">
+                <div class="flex items-center justify-between"><span class="text-xs font-bold text-white">${s.icon} ${s.name}</span><span class="font-racing text-[10px] text-purple-300">${s.cooldown}s</span></div>
+                <div class="text-[10px] text-slate-400 truncate mt-0.5 hidden lg:block">${s.desc}</div>
+            </button>`).join('');
+        document.getElementById('selectedSkillCooldown').textContent = `CT: ${SKILLS_DATA[selectedSkillIndex].cooldown}s`;
+    }
+
+    window.selectCar = idx => { selectedCarIndex = idx; renderSelectionCards(); if (gameState === 'TITLE') spawnRaceCars(); };
+    window.selectTrack = idx => { selectedTrackIndex = idx; renderSelectionCards(); if (gameState === 'TITLE') { buildTrack(selectedTrackIndex); spawnRaceCars(); } };
+    window.selectSkill = idx => { selectedSkillIndex = idx; renderSelectionCards(); if (gameState === 'TITLE') spawnRaceCars(); };
+
+    function setRaceSize(sz) {
+        raceSize = sz;
+        document.getElementById('mode4pBtn').className = sz === 4 ? 'py-1.5 rounded-lg font-racing text-xs font-bold border transition cursor-pointer bg-emerald-500/25 border-emerald-400 text-emerald-200' : 'py-1.5 rounded-lg font-racing text-xs font-bold border transition cursor-pointer bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500';
+        document.getElementById('mode8pBtn').className = sz === 8 ? 'py-1.5 rounded-lg font-racing text-xs font-bold border transition cursor-pointer bg-emerald-500/25 border-emerald-400 text-emerald-200' : 'py-1.5 rounded-lg font-racing text-xs font-bold border transition cursor-pointer bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500';
+        if (gameState === 'TITLE') spawnRaceCars();
+    }
+    document.getElementById('mode4pBtn').onclick = () => setRaceSize(4);
+    document.getElementById('mode8pBtn').onclick = () => setRaceSize(8);
+
+    function setupRoomEvents() {
+        const modal = document.getElementById('roomModal');
+        document.getElementById('roomModalOpenBtn').onclick = () => modal.classList.remove('hidden');
+        document.getElementById('closeRoomModalBtn').onclick = () => modal.classList.add('hidden');
+        document.getElementById('roomSize4Btn').onclick = () => { roomMaxSize = 4; document.getElementById('roomSize4Btn').className = 'px-3 py-1 rounded-lg font-racing font-bold bg-emerald-600 text-white cursor-pointer'; document.getElementById('roomSize8Btn').className = 'px-3 py-1 rounded-lg font-racing font-bold bg-slate-800 text-slate-400 cursor-pointer'; };
+        document.getElementById('roomSize8Btn').onclick = () => { roomMaxSize = 8; document.getElementById('roomSize8Btn').className = 'px-3 py-1 rounded-lg font-racing font-bold bg-emerald-600 text-white cursor-pointer'; document.getElementById('roomSize4Btn').className = 'px-3 py-1 rounded-lg font-racing font-bold bg-slate-800 text-slate-400 cursor-pointer'; };
+        document.getElementById('copyRoomCodeBtn').onclick = () => {
+            const el = document.createElement('textarea'); el.value = roomState.code; document.body.appendChild(el); el.select(); document.execCommand('copy'); document.body.removeChild(el);
+            document.getElementById('copyRoomCodeBtn').textContent = '✅ コピー済';
+            setTimeout(() => document.getElementById('copyRoomCodeBtn').textContent = '📋 コピー', 1500);
+        };
+        document.getElementById('fillAiCheckbox').onchange = e => { roomState.fillAI = e.target.checked; };
+
+        document.getElementById('createRoomBtn').onclick = () => {
+            const name = document.getElementById('playerNameInput').value.trim() || 'RACER-1';
+            const code = Math.floor(1000 + Math.random() * 9000).toString();
+            const errEl = document.getElementById('roomErrorMsg');
+            errEl.classList.add('hidden');
+
+            // ホスト作成時にランダムで車両を自動割り当て
+            selectedCarIndex = Math.floor(Math.random() * CARS_DATA.length);
+            renderSelectionCards();
+            if (gameState === 'TITLE') spawnRaceCars();
+
+            roomState = { active: true, code, isHost: true, playerName: name, members: [{ uid: currentUserId, name, carIdx: selectedCarIndex, isLocal: true }], remoteStates: {}, fillAI: document.getElementById('fillAiCheckbox').checked };
+            cleanupP2P();
+            if (typeof Peer !== 'undefined') {
+                peer = new Peer(`nc3d_room_${code}`);
+                peer.on('open', () => {
+                    subscribeToRoom(code);
+                    updateRoomLobbyUI();
+                });
+                peer.on('connection', conn => {
+                    peerConns.push(conn);
+                    conn.on('data', data => handleRoomMessage(data, conn));
+                    conn.on('close', () => {
+                        peerConns = peerConns.filter(c => c !== conn);
+                    });
+                });
+                peer.on('error', err => {
+                    errEl.textContent = 'P2P接続エラー: ' + err.type;
+                    errEl.classList.remove('hidden');
+                });
+            } else {
+                subscribeToRoom(code);
+                updateRoomLobbyUI();
+            }
+        };
+        document.getElementById('joinRoomBtn').onclick = () => {
+            const name = document.getElementById('playerNameInput').value.trim() || 'GUEST';
+            const code = document.getElementById('joinCodeInput').value.trim();
+            const errEl = document.getElementById('roomErrorMsg');
+            if (code.length !== 4) { errEl.textContent = '4桁のルームコードを入力してください。'; errEl.classList.remove('hidden'); return; }
+            errEl.classList.add('hidden');
+            const me = { uid: currentUserId, name, carIdx: selectedCarIndex, isLocal: true };
+            roomState = { active: true, code, isHost: false, playerName: name, members: [me], remoteStates: {}, fillAI: document.getElementById('fillAiCheckbox').checked };
+            cleanupP2P();
+            subscribeToRoom(code);
+            if (typeof Peer !== 'undefined') {
+                peer = new Peer();
+                peer.on('open', () => {
+                    hostConn = peer.connect(`nc3d_room_${code}`);
+                    hostConn.on('open', () => {
+                        hostConn.send({ type: 'JOIN', member: { uid: currentUserId, name, carIdx: selectedCarIndex } });
+                        updateRoomLobbyUI();
+                    });
+                    hostConn.on('data', data => handleRoomMessage(data));
+                    hostConn.on('error', () => {
+                        errEl.textContent = 'ルームに接続できませんでした。コードを確認してください。';
+                        errEl.classList.remove('hidden');
+                    });
+                });
+            }
+            if (roomChannel) roomChannel.postMessage({ type: 'JOIN', member: { uid: currentUserId, name, carIdx: selectedCarIndex } });
+            updateRoomLobbyUI();
+        };
+        document.getElementById('leaveRoomBtn').onclick = () => {
+            roomState.active = false; stopRealtimeRaceSync(); cleanupP2P();
+            if (roomChannel) { roomChannel.close(); roomChannel = null; }
+            document.getElementById('roomLobbyView').classList.add('hidden'); document.getElementById('roomSetupView').classList.remove('hidden');
+        };
+        document.getElementById('startRoomRaceBtn').onclick = () => {
+            broadcastRoomMsg({ type: 'START_RACE', trackIdx: selectedTrackIndex, maxSize: roomMaxSize, fillAI: roomState.fillAI });
+            startRace();
+        };
+    }
+
+    function cleanupP2P() {
+        peerConns.forEach(c => { try { c.close(); } catch (e) {} });
+        peerConns = [];
+        if (hostConn) { try { hostConn.close(); } catch (e) {} hostConn = null; }
+        if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+    }
+
+    function broadcastRoomMsg(msg, excludeConn = null) {
+        if (roomChannel) roomChannel.postMessage(msg);
+        if (roomState.isHost) {
+            peerConns.forEach(c => {
+                if (c !== excludeConn && c.open) c.send(msg);
+            });
+        } else if (hostConn && hostConn.open) {
+            hostConn.send(msg);
+        }
+    }
+
+    function handleRoomMessage(msg, fromConn = null) {
+        if (!msg || !msg.type) return;
+        if (roomState.isHost && fromConn) {
+            peerConns.forEach(c => {
+                if (c !== fromConn && c.open) c.send(msg);
+            });
+        }
+        if (msg.type === 'JOIN' && roomState.members.length < roomMaxSize) {
+            if (!roomState.members.some(m => m.uid === msg.member.uid)) {
+                const assignedCarIdx = roomState.isHost
+                    ? pickAvailableCarIndex(roomState.members)
+                    : msg.member.carIdx;
+                roomState.members.push({ ...msg.member, carIdx: assignedCarIdx, isLocal: false });
+            }
+            updateRoomLobbyUI();
+            if (roomState.isHost) {
+                broadcastRoomMsg({ type: 'SYNC_MEMBERS', members: roomState.members.map(m => ({ uid: m.uid, name: m.name, carIdx: m.carIdx })) });
+            }
+        } else if (msg.type === 'SYNC_MEMBERS') {
+            roomState.members = msg.members.map(m => {
+                const isLocal = m.uid === currentUserId;
+                if (isLocal && selectedCarIndex !== m.carIdx) {
+                    selectedCarIndex = m.carIdx;
+                    renderSelectionCards();
+                    if (gameState === 'TITLE') spawnRaceCars();
+                }
+                return { ...m, isLocal };
+            });
+            updateRoomLobbyUI();
+        } else if (msg.type === 'POS_UPDATE' && msg.uid !== currentUserId) {
+            roomState.remoteStates[msg.uid] = msg.state;
+        } else if (msg.type === 'FREEZE_HIT' && msg.targets.includes(currentUserId)) {
+            const me = getPlayerCar();
+            if (me && me.flightTimer <= 0 && me.starTimer <= 0) { me.frozenTimer = Math.max(me.frozenTimer, msg.duration || 3.0); me.speed *= 0.35; showRaceBanner('❄️ FROZEN BY RIVAL!'); }
+        } else if (msg.type === 'THUNDER_HIT' && msg.targets.includes(currentUserId)) {
+            const me = getPlayerCar();
+            if (me && me.destroyTimer <= 0 && me.starTimer <= 0) {
+                me.thunderTimer = Math.max(me.thunderTimer, msg.duration || 2.6); me.speed *= 0.3; me.vel.multiplyScalar(0.3);
+                if (me.flightTimer > 0) { me.flightTimer = 0; me.yVel = -10; }
+                spawnLightningBolt(me.pos.clone().setY(me.yPos)); spawnShockwave(me.pos.clone().setY(me.yPos), 0xfef08a, 10, 0.4);
+                showRaceBanner('⚡ STRUCK BY THUNDER!');
+            }
+        } else if (msg.type === 'DESTROY_HIT' && msg.targets.includes(currentUserId)) {
+            const me = getPlayerCar();
+            if (me && me.starTimer <= 0) { me.destroyTimer = Math.max(me.destroyTimer, msg.duration || 3.0); me.speed = 0; me.vel.set(0, 0, 0); me.yVel = 14; me.isAirborne = true; me.flightTimer = 0; showRaceBanner('💥 DESTROYED! RESPAWN IN 3s'); }
+        } else if (msg.type === 'START_RACE') {
+            selectedTrackIndex = msg.trackIdx; roomMaxSize = msg.maxSize || 4; roomState.fillAI = msg.fillAI ?? true; startRace();
+        }
+    }
+
+    function subscribeToRoom(code) {
+        if (roomChannel) roomChannel.close();
+        if (!('BroadcastChannel' in window)) return;
+        roomChannel = new BroadcastChannel(`nitro_circuit_room_${code}`);
+        roomChannel.onmessage = ev => handleRoomMessage(ev.data);
+    }
+
+    function startRealtimeRaceSync() {
+        stopRealtimeRaceSync();
+        if (!roomState.active) return;
+        posSyncInterval = setInterval(() => {
+            const me = getPlayerCar(); if (!me) return;
+            broadcastRoomMsg({ type: 'POS_UPDATE', uid: currentUserId, state: { x: me.pos.x, y: me.yPos, z: me.pos.z, heading: me.heading, speed: me.speed, lap: me.lap, sampleIdx: me.lastSampleIdx } });
+        }, 100);
+    }
+    function stopRealtimeRaceSync() { if (posSyncInterval) { clearInterval(posSyncInterval); posSyncInterval = null; } }
+
+    function updateRoomLobbyUI() {
+        document.getElementById('roomSetupView').classList.add('hidden');
+        const lobby = document.getElementById('roomLobbyView'); lobby.classList.remove('hidden'); lobby.classList.add('flex');
+        document.getElementById('displayRoomCode').textContent = roomState.code;
+        document.getElementById('lobbyCountLabel').textContent = `参加メンバー（最大${roomMaxSize}人）`;
+        document.getElementById('lobbyMembersList').innerHTML = Array.from({ length: roomMaxSize }).map((_, i) => {
+            const m = roomState.members[i];
+            if (m) return `<div class="flex items-center justify-between bg-slate-900 px-3 py-2 rounded-xl border border-emerald-500/30 text-xs"><span class="font-bold text-white">👤 ${m.name} (${CARS_DATA[m.carIdx % CARS_DATA.length].name}) ${m.isLocal ? '(あなた)' : ''}</span><span class="text-emerald-400 font-racing">READY</span></div>`;
+            return `<div class="flex items-center justify-between bg-slate-900/40 px-3 py-2 rounded-xl border border-slate-800 text-xs text-slate-500"><span>空きスロット</span><span>${roomState.fillAI ? 'AI予定' : 'WAITING'}</span></div>`;
+        }).join('');
+    }
+
+    // ==========================================
+    // 8. メインループ＆イベント登録
+    // ==========================================
+    let lastFrameTime = performance.now(), titleOrbitAngle = 0;
+    function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+
+        if (gameState === 'RACING') {
+            elapsedRaceTime = (now - raceStartTime) / 1000;
+            cars.forEach(c => updateCar(c, dt));
+            resolveCarCollisions();
+            updateHud();
+        } else if (gameState === 'COUNTDOWN') updateHud();
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i]; p.life -= dt; p.mesh.position.addScaledVector(p.vel, dt); p.mesh.scale.setScalar(Math.max(0.01, p.life * 2));
+            if (p.life <= 0) { particlesGroup.remove(p.mesh); particles.splice(i, 1); }
+        }
+        for (let i = effects.length - 1; i >= 0; i--) {
+            const ef = effects[i]; ef.life -= dt; const r = Math.max(0, ef.life / ef.maxLife);
+            if (ef.type === 'lightning') ef.mesh.visible = Math.random() > 0.2;
+            else if (ef.type === 'shockwave') { const s = 1 + (1 - r) * ef.maxScale; ef.mesh.scale.set(s, s, s); ef.mesh.material.opacity = r; }
+            if (ef.life <= 0) { particlesGroup.remove(ef.mesh); effects.splice(i, 1); }
+        }
+        if (snowPoints) { snowPoints.position.y -= dt * 12; if (snowPoints.position.y < -40) snowPoints.position.y = 40; }
+
+        const player = getPlayerCar();
+        if (player) {
+            if (gameState === 'TITLE') {
+                titleOrbitAngle += dt * 0.45;
+                camera.position.set(player.pos.x + Math.sin(titleOrbitAngle) * 11, player.pos.y + 4.5, player.pos.z + Math.cos(titleOrbitAngle) * 11);
+                camera.lookAt(player.pos.x, player.pos.y + 1.2, player.pos.z);
+            } else {
+                const fwd = new THREE.Vector3(Math.sin(player.heading), 0, Math.cos(player.heading));
+                const d = (player.nitroActive || player.flightTimer > 0 || player.starTimer > 0 || player.hardboiledTimer > 0) ? 11.2 : 9.6;
+                camera.position.lerp(player.pos.clone().addScaledVector(fwd, -d).add(new THREE.Vector3(0, 4.4 + player.yPos * 0.45, 0)), Math.min(1, dt * 10));
+                camera.lookAt(player.pos.clone().addScaledVector(fwd, 12).add(new THREE.Vector3(0, 1.4 + player.yPos * 0.3, 0)));
+            }
+        }
+        renderer.render(scene, camera);
+    }
+
+    window.addEventListener('keydown', e => {
+        keys[e.code] = true;
+        const p = getPlayerCar();
+        if (e.code === 'KeyS' && gameState === 'RACING' && p) activateCarSkill(p);
+        if (e.code === 'KeyR' && gameState === 'RACING' && p) resetCarToTrack(p);
+    });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    function bindTouchButton(id, prop) {
+        const btn = document.getElementById(id); if (!btn) return;
+        const on = e => { e.preventDefault(); touchInput[prop] = true; btn.classList.add('pressed'); };
+        const off = e => { e.preventDefault(); touchInput[prop] = false; btn.classList.remove('pressed'); };
+        btn.addEventListener('touchstart', on, { passive: false }); btn.addEventListener('touchend', off, { passive: false });
+        btn.addEventListener('mousedown', on); btn.addEventListener('mouseup', off); btn.addEventListener('mouseleave', off);
+    }
+    bindTouchButton('touchLeft', 'left'); bindTouchButton('touchRight', 'right');
+    bindTouchButton('touchGas', 'gas'); bindTouchButton('touchBrake', 'brake'); bindTouchButton('touchNitro', 'nitro');
+
+    document.getElementById('skillActionBtn').addEventListener('click', () => { const p = getPlayerCar(); if (gameState === 'RACING' && p) activateCarSkill(p); });
+    document.getElementById('recoverBtn').addEventListener('click', () => { const p = getPlayerCar(); if (gameState === 'RACING' && p) resetCarToTrack(p); });
+    document.getElementById('startSoloBtn').addEventListener('click', startRace);
+    document.getElementById('resultRetryBtn').addEventListener('click', startRace);
+    document.getElementById('resultTitleBtn').addEventListener('click', returnToTitle);
+    document.getElementById('quitRaceBtn').addEventListener('click', returnToTitle);
+    document.getElementById('soundBtn').addEventListener('click', () => {
+        sound.enabled = !sound.enabled; if (!sound.enabled) sound.stopVehicleAudio();
+        document.getElementById('soundIcon').textContent = sound.enabled ? '🔊' : '🔇';
+        document.getElementById('soundLabel').textContent = sound.enabled ? 'SOUND ON' : 'SOUND OFF';
+    });
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    renderSelectionCards();
+    setupRoomEvents();
+    buildTrack(selectedTrackIndex);
+    spawnRaceCars();
+    requestAnimationFrame(animate);
+    </script>
+</body>
+</html>
